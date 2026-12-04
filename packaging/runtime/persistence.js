@@ -1,25 +1,11 @@
 import { GameEngine } from "../../src/engine.js";
+import { isLandlordSetup } from "../../src/data.js";
+import { createRandomSeed, createSeededRandom } from "../../src/random.js";
+export { createRandomSeed, createSeededRandom } from "../../src/random.js";
 
 export const SAVE_KEY = "anime-kill.saved-match.v2";
 export const SAVE_SCHEMA_VERSION = 2;
-export const APP_VERSION = "0.3.0";
-
-export function createSeededRandom(seed) {
-  let value = Number(seed) >>> 0;
-  return () => {
-    value = (value * 1664525 + 1013904223) >>> 0;
-    return value / 4294967296;
-  };
-}
-
-export function createRandomSeed() {
-  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-    const value = new Uint32Array(1);
-    crypto.getRandomValues(value);
-    return value[0] || 1;
-  }
-  return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0 || 1;
-}
+export const APP_VERSION = "0.5.0";
 
 export function defaultSaveStorage() {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -78,6 +64,7 @@ export class GameSession {
   constructor({ config, seed = createRandomSeed(), storage = defaultSaveStorage(), commands = [], ui = {} } = {}) {
     if (!config?.modeId || !config?.humanCharacterId) throw new Error("缺少对局配置");
     this.config = { modeId: config.modeId, humanCharacterId: config.humanCharacterId, ...(config.fixedAnchorSeat === undefined ? {} : { fixedAnchorSeat: config.fixedAnchorSeat }) };
+    if (config.modeId === "landlord1v2") this.config.landlord = cloneSerializable(config.landlord ?? null);
     this.seed = Number(seed) >>> 0 || 1;
     this.storage = storage;
     this.commands = [];
@@ -159,8 +146,10 @@ export function inspectSavedMatch(storage = defaultSaveStorage()) {
   try {
     const save = JSON.parse(raw);
     if (save.schemaVersion !== SAVE_SCHEMA_VERSION) throw new Error("存档版本与当前应用不兼容");
+    if (save.appVersion === "0.3.0") throw new Error("v0.3.0 的牌堆规则与当前版本不兼容。你可以选择放弃存档，再开始新对局。");
     if (save.appVersion !== APP_VERSION) throw new Error("存档版本与当前应用不兼容");
     if (!save.config?.modeId || !save.config?.humanCharacterId || !Number.isFinite(save.seed) || !Array.isArray(save.commands)) throw new Error("存档内容不完整");
+    if (save.config.modeId === "landlord1v2" && !isLandlordSetup(save.config.landlord, save.config.humanCharacterId)) throw new Error("斗地主存档缺少有效的叫分结果");
     return { exists: true, valid: true, save };
   } catch (error) {
     return { exists: true, valid: false, reason: error?.message || "存档已损坏" };

@@ -2,18 +2,77 @@
 (() => {
 "use strict";
 
+const bleachPackId = "bleach_spirit_duel";
+const bleachPackName = "灵压交锋";
+
+const bleachCharacters = [
+  { id: "ichigo", name: "黑崎一护", role: "输出", hp: 4, handLimit: 4, glyph: "斩", color: "#e78b39",
+    skills: [{ name: "战意", text: "每轮首次普通突击被完整防御时，获得1点能量。" }],
+    signature: { name: "卍解·天锁斩月", target: "self", text: "每局一次。持续至自己下个回合结束；期间每个自己的回合可多使用1次普通突击，普通突击无视距离，月牙天冲替换为黑色月牙。" } },
+  { id: "rukia", name: "朽木露琪亚", role: "控制", hp: 3, handLimit: 5, glyph: "雪", color: "#9fb9e9",
+    skills: [{ name: "袖白雪", text: "对月白目标的下一次普通突击需额外1张防御。攻击不会解除月白。" }],
+    signature: { name: "卍解·白霞罚", target: "enemy", text: "引爆月白，发动2伤害、需2防的技能攻击。结算后进入解冻，至本回合结束前不能主动使用突击或伤害策略牌。" } },
+  { id: "byakuya", name: "朽木白哉", role: "防御／输出", hp: 4, handLimit: 4, glyph: "桜", color: "#cd8aba",
+    skills: [{ name: "花瓣护阵", text: "布阵队友下次被普通突击时，可弃1张基础牌为该队友补1防。该次攻击后或自己下回合开始时移除阵。" }],
+    signature: { name: "卍解·千本桜景严", target: "self", text: "持续至自己下个回合结束。主动技改为歼景：消耗1能量，对距离2内敌人发动2伤害、需2防的技能攻击。" } },
+  { id: "hitsugaya", name: "日番谷冬狮郎", role: "控制／保护", hp: 4, handLimit: 4, glyph: "冰", color: "#6fd9e8",
+    skills: [{ name: "冰缚", text: "被冰缚者下次使用普通突击时，另弃1张手牌或令该次突击伤害-1，随后移除冰缚。" }],
+    signature: { name: "卍解·大红莲冰轮丸", target: "self", text: "获得3枚冰花，至自己下回合开始或耗尽。角色将受到普通突击伤害时，可花1枚减免其中1点，每次伤害最多消耗1枚。" } },
+  { id: "kenpachi", name: "更木剑八", role: "爆发", hp: 5, handLimit: 4, glyph: "剑", color: "#df805b",
+    skills: [{ name: "遇强则强", text: "每轮首次受到敌方实际伤害后，下一张普通突击攻击距离+1，最晚在自己下个回合结束时失效。" }],
+    signature: { name: "卍解", target: "self", text: "体力不高于2时每局可用一次。清除眼罩待用加伤并锁定眼罩。到本回合结束，普通突击伤害+1，需额外1防；每次命中后自己失去1点体力。" } },
+  { id: "urahara", name: "浦原喜助", role: "辅助／资源", hp: 4, handLimit: 5, glyph: "改", color: "#9abe76",
+    skills: [{ name: "技术支援", text: "每轮首次有另一名友方填入空装备槽时，获得1点能量。" }],
+    signature: { name: "卍解·观音开红姬改", target: "ally", text: "立即重构一名距离2内友方。至自己下个回合结束，主动技变为重构：选回复1体力，或清除1层毒素、1点摸牌冻结或能量封锁。" } },
+  { id: "aizen", name: "蓝染惣右介", role: "控制", hp: 4, handLimit: 4, glyph: "镜", color: "#a791db",
+    skills: [{ name: "完全催眠", text: "标记角色首次以普通突击攻击你时，可弃1张手牌取消突击，随后移除标记。" }],
+    signature: { name: "崩玉解放", target: "self", text: "每局一次，获得2点护盾。至自己下回合开始，发动完全催眠时免弃牌。" } },
+  { id: "orihime", name: "井上织姬", role: "保护", hp: 3, handLimit: 5, glyph: "花", color: "#efa87a",
+    skills: [{ name: "盾舜六花", text: "每轮首次有另一名友方用本轮获得的织姬护盾抵挡伤害时，织姬获得1点能量。" }],
+    signature: { name: "双天归盾", target: "ally", text: "保护距离2内一名友方，包括自己。至织姬下回合开始前，抵消一次即将扣除的体力，最多2点伤害。" } },
+  { id: "uryu", name: "石田雨龙", role: "远程／输出", hp: 4, handLimit: 4, glyph: "弓", color: "#92b5ff",
+    skills: [{ name: "灵子集束", text: "每轮首次以普通突击命中或足量防住突击时，获得1枚灵子箭，上限2枚。" }],
+    signature: { name: "灵子连射", target: "enemy", text: "至少有1枚灵子箭时，消耗全部灵子箭，对距离3内一名敌人发动2伤害的技能攻击，所需防御为箭数+1。" } },
+  { id: "ulquiorra", name: "乌尔奇奥拉", role: "爆发", hp: 4, handLimit: 4, glyph: "虚", color: "#75d1ad",
+    skills: [{ name: "虚之再生", text: "每轮首次受到至少2点实际伤害且仍存活时，获得1点能量。" }],
+    signature: { name: "归刃·黑翼大魔", target: "self", text: "体力不高于2时，每局一次。获得1点护盾，至下个自己回合结束，虚闪变为距离3、需2防的黑虚闪。" } }
+].map(character => ({
+  ...character, series: "死神", packId: bleachPackId, pack: bleachPackName,
+  signature: { ...character.signature, cost: 4, effect: `bleachSignature:${character.id}` }
+}));
+
+const bleachActives = {
+  ichigo: { name: "月牙天冲", target: "enemy", cost: 1, effect: "bleachGetsuga", text: "对距离2内敌人发动1伤害、需1防的技能攻击。" },
+  rukia: { name: "月白", target: "enemy", cost: 0, effect: "bleachMoon", text: "冻结距离2内一名敌人，至自己下回合开始。" },
+  byakuya: { name: "千本桜", target: "ally", cost: 1, effect: "bleachPetal", text: "为距离2内一名其他队友布阵，可在该队友下次被突击时补防。" },
+  hitsugaya: { name: "冰轮丸", target: "enemy", cost: 0, effect: "bleachFrost", text: "给距离2内一名敌人施加冰缚，至自己下回合开始。" },
+  kenpachi: { name: "摘下眼罩", target: "self", cost: 0, costText: "失去1体力", effect: "bleachEyepatch", text: "失去1点体力，下一张普通突击在本回合内伤害+1。" },
+  urahara: { name: "红姬改造", target: "ally", cost: 1, costText: "1能量＋弃1牌", effect: "bleachRework", text: "从弃牌堆选装备，为距离2内一名友方补一个空槽，可选自己。" },
+  aizen: { name: "镜花水月", target: "enemy", cost: 0, effect: "bleachMirror", text: "标记距离2内敌人，至自己下回合开始。其下次突击你时可发动完全催眠。" },
+  orihime: { name: "三天结盾", target: "ally", cost: 1, effect: "bleachShield", text: "为距离2内一名友方获得1点护盾。" },
+  uryu: { name: "灵弓", target: "enemy", cost: 0, costText: "1枚灵子箭", effect: "bleachBow", text: "消耗1枚灵子箭，对距离3内敌人发动1伤害、需1防的技能攻击。" },
+  ulquiorra: { name: "虚闪", target: "enemy", cost: 2, effect: "bleachCero", text: "对距离2内敌人发动1伤害、需1防的技能攻击。" }
+};
+
+for (const skill of Object.values(bleachActives)) skill.costText ||= `${skill.cost}能量`;
+
+
+
 const roles = {
   lord: { name: "界主", camp: "order", color: "gold", goal: "与守护者一同消灭所有破界者与独行者", reveal: "公开身份，体力上限、手牌上限与初始手牌+1" },
   loyal: { name: "守护者", camp: "order", color: "cyan", goal: "保护界主并消灭破界者与独行者", reveal: "摸2张牌，并令界主获得1点护盾" },
   rebel: { name: "破界者", camp: "chaos", color: "rose", goal: "击败界主", reveal: "摸1张牌并获得2点能量，本回合攻击距离无限" },
   lone: { name: "独行者", camp: "lone", color: "violet", goal: "成为唯一存活者，并最后击败界主", reveal: "摸2张牌并获得1点护盾" },
   azure: { name: "苍队", camp: "azure", color: "cyan", goal: "消灭绯队两名角色", reveal: "身份始终公开" },
-  crimson: { name: "绯队", camp: "crimson", color: "rose", goal: "消灭苍队两名角色", reveal: "身份始终公开" }
+  crimson: { name: "绯队", camp: "crimson", color: "rose", goal: "消灭苍队两名角色", reveal: "身份始终公开" },
+  landlord: { name: "地主", camp: "landlord", color: "gold", goal: "击败两名联军", reveal: "先手，体力上限+1，拥有专属技攻守切换" },
+  coalition: { name: "联军", camp: "coalition", color: "cyan", goal: "与联军队友联手击败地主", reveal: "身份始终公开" }
 };
 
 const modes = [
   { id: "classic8", name: "经典军八", label: "8人 · 隐藏身份", description: "界主、守护者、破界者与独行者在信息迷雾中博弈。", playerCount: 8, roles: ["lord", "loyal", "loyal", "rebel", "rebel", "rebel", "rebel", "lone"], publicRoles: ["lord"], deckProfile: "standard144", badge: "CLASSIC", accent: "gold" },
-  { id: "ranked2v2", name: "排位 2V2", label: "4人 · 明阵营", description: "交错座次、身份公开。配合队友，率先击溃对方双人组。", playerCount: 4, roles: ["azure", "crimson", "azure", "crimson"], publicRoles: ["azure", "crimson"], deckProfile: "compact80", badge: "RANKED", accent: "cyan" }
+  { id: "ranked2v2", name: "排位 2V2", label: "4人 · 明阵营", description: "交错座次、身份公开。配合队友，率先击溃对方双人组。", playerCount: 4, roles: ["azure", "crimson", "azure", "crimson"], publicRoles: ["azure", "crimson"], deckProfile: "compact80", badge: "RANKED", accent: "cyan" },
+  { id: "landlord1v2", name: "斗地主 1V2", label: "3人 · 公开叫分", description: "选将后叫分抢地主。单人先手，可攻守切换；联军两人合力破局。", playerCount: 3, roles: ["landlord", "coalition", "coalition"], publicRoles: ["landlord", "coalition"], deckProfile: "compact80", badge: "1V2", accent: "rose" }
 ];
 
 const characterHandLimits = {
@@ -43,8 +102,7 @@ const characters = [
   { id: "franky", name: "弗兰奇", series: "海贼王", packId: "one_piece_grand_line", pack: "伟大航路", role: "资源/防御", hp: 4, glyph: "机", color: "#4cb8d1", dream: { name: "造出梦想之船", conditionText: "每轮首次有装备进入或离开自己的装备区", awakenText: "改造工坊取得的装备可直接装备，替换下来的旧装备返回手牌。" }, skills: [{ name: "可乐能源", text: "每轮首次有装备进入或离开自己的装备区时获得1点能量。" }, { name: "钢铁之躯", text: "未装备防具时，每轮首次受到的突击伤害-1。" }], signature: { name: "弗兰奇将军", cost: 4, target: "self", text: "从弃牌堆分别选择1件武器和防具直接装备，不存在的类别改为摸1，最后获得1点护盾。", effect: "frankyGeneral" } },
   { id: "brook", name: "布鲁克", series: "海贼王", packId: "one_piece_grand_line", pack: "伟大航路", role: "控制/辅助", hp: 3, glyph: "魂", color: "#9bb6dd", dream: { name: "与拉布再会", conditionText: "每轮首次令他人摸后弃牌或获得少摸牌状态", awakenText: "首次受到致命伤害时改为保留1体力，弃置全部手牌并清空能量。" }, skills: [{ name: "黄泉寒气", text: "每回合首次以普通突击造成伤害后，令目标下回合少摸1张。" }, { name: "灵魂出窍", text: "每轮首次受到的策略伤害-1。" }], signature: { name: "鼻歌三丁·箭尾斩", cost: 4, target: "enemy", text: "造成2点伤害、需要2张防御；即使完全防御，目标仍下回合少摸1张。", effect: "arrowNotch" } },
   { id: "jinbe", name: "甚平", series: "海贼王", packId: "one_piece_grand_line", pack: "伟大航路", role: "防御", hp: 4, glyph: "海", color: "#4f8fc5", dream: { name: "促成人鱼与人类共融", conditionText: "每轮首次给予他人护盾或以侠义减少他人伤害", awakenText: "海流护航以他人为目标时无需弃牌；以自己为目标仍需弃牌。" }, skills: [{ name: "侠义", text: "每轮一次，距离1内其他角色将受到伤害时，可弃1张基础牌令伤害-1。" }, { name: "鱼人空手道", text: "拥有护盾时，发动普通突击消耗1点护盾并忽略防具；介入或替身续接不会重复消耗。" }], signature: { name: "武赖贯", cost: 4, target: "enemy", text: "对距离2以内敌方造成2点伤害、需要2张防御；命中后自己获得1点护盾。", effect: "vagabondDrill" } },
-  { id: "ichigo", name: "黑崎一护", series: "死神", role: "输出", hp: 4, glyph: "斩", color: "#e78b39", skills: [{ name: "斩月", text: "你的攻击距离+1。" }, { name: "战意", text: "每回合首次攻击被防御后摸1张牌。" }], signature: { name: "卍解", cost: 4, target: "self", text: "本回合攻击距离无限、攻击次数+1，并摸1张攻击牌。", effect: "bankai" } },
-  { id: "rukia", name: "朽木露琪亚", series: "死神", role: "控制", hp: 3, glyph: "雪", color: "#9fb9e9", skills: [{ name: "初舞·月白", text: "攻击造成伤害后，目标下回合少摸1张牌。" }, { name: "袖白雪", text: "你使用单目标策略牌时无视距离。" }], signature: { name: "白霞罚", cost: 4, target: "enemy", text: "令目标下个出牌阶段无法使用攻击和策略牌。", effect: "freeze" } },
+  ...bleachCharacters.slice(0, 2),
   { id: "tanjiro", name: "灶门炭治郎", series: "鬼灭之刃", packId: "demon_slayer_sun_moon", pack: "日轮与血月", role: "输出", hp: 4, glyph: "炭", color: "#55aa8a", skills: [{ name: "水之呼吸", text: "每轮首次普通突击被完全防御后，可弃另一张手牌，从弃牌堆取回本次突击；不返还突击次数。" }, { name: "呼吸衔接", text: "声明普通突击时可消耗呼吸态，选择伤害+1或额外需要1张防御。" }], signature: { name: "火之神神乐·圆舞", cost: 4, target: "enemy", text: "对距离2内目标发动2伤害、需要2张防御的强袭；可消耗呼吸态忽略防具。", effect: "hinokamiDance" } },
   { id: "zenitsu", name: "我妻善逸", series: "鬼灭之刃", packId: "demon_slayer_sun_moon", pack: "日轮与血月", role: "爆发", hp: 3, glyph: "雷", color: "#e8bd4d", skills: [{ name: "一之型", text: "普通突击可消耗呼吸态，无视距离且额外需要1张防御。" }, { name: "危机听觉", text: "体力不高于2时，每轮一次可将1张非响应手牌当作防御打出。" }], signature: { name: "霹雳一闪·六连", cost: 4, target: "enemy", text: "对任意其他角色发动2伤害、需要2张防御的强袭；消耗呼吸态可额外要求1张防御且不可介入。", effect: "thunderSixfold" } },
   { id: "inosuke", name: "嘴平伊之助", series: "鬼灭之刃", packId: "demon_slayer_sun_moon", pack: "日轮与血月", role: "爆发", hp: 4, glyph: "兽", color: "#6e9fc1", skills: [{ name: "兽之触觉", text: "普通突击攻击距离+1。" }, { name: "狂乱反扑", text: "每轮首次实际受他人伤害后标记来源；下次对其普通突击额外需要1张防御。" }], signature: { name: "兽之呼吸·乱裂", cost: 4, target: "enemy", text: "对距离2内目标依次发动两次各1伤害、需要1张防御的攻击；可消耗呼吸态令第二次额外需要1张防御。", effect: "beastRend" } },
@@ -58,13 +116,15 @@ const characters = [
   { id: "gojo", name: "五条悟", series: "咒术回战", role: "防御", hp: 3, glyph: "∞", color: "#75bff2", skills: [{ name: "无下限", text: "每轮首次成为攻击目标时，攻击者须额外弃1张牌，否则攻击无效。" }], signature: { name: "虚式·茈", cost: 4, target: "enemy", text: "目标弃2张牌，否则受到1点伤害并失去装备。", effect: "hollowPurple" } },
   { id: "yuji", name: "虎杖悠仁", series: "咒术回战", role: "资源", hp: 4, glyph: "拳", color: "#e66b7c", skills: [{ name: "径庭拳", text: "每回合首次攻击命中后，目标弃1张牌。" }, { name: "不屈容器", text: "每轮首次体力降至2或以下时摸2张牌。" }], signature: { name: "黑闪", cost: 3, target: "enemy", text: "发动一次攻击；命中时伤害+1，被防御则返还2点能量。", effect: "blackFlash" } },
   { id: "mikasa", name: "三笠·阿克曼", series: "进击的巨人", role: "爆发", hp: 3, glyph: "翼", color: "#b8bac8", skills: [{ name: "阿克曼本能", text: "每轮首次需要防御时，可弃1张牌代替。" }, { name: "立体机动", text: "装备武器时攻击距离+1。" }], signature: { name: "雷枪", cost: 4, target: "enemy", text: "目标弃置所有装备，否则受到2点伤害。", effect: "thunderSpear" } },
-  { id: "armin", name: "阿尔敏·亚鲁雷特", series: "进击的巨人", role: "辅助", hp: 3, glyph: "策", color: "#e2c58c", skills: [{ name: "战术掩护", text: "每轮首次有友方受伤后，令其摸1张牌。" }], signature: { name: "超大型巨人", cost: 4, target: "self", text: "失去1点体力；所有敌方弃1张牌，所有友方摸1张牌。", effect: "colossal" } }
-].map(character => ({ ...character, handLimit: characterHandLimits[character.id] || 4 }));
+  { id: "armin", name: "阿尔敏·亚鲁雷特", series: "进击的巨人", role: "辅助", hp: 3, glyph: "策", color: "#e2c58c", skills: [{ name: "战术掩护", text: "每轮首次有友方受伤后，令其摸1张牌。" }], signature: { name: "超大型巨人", cost: 4, target: "self", text: "失去1点体力；所有敌方弃1张牌，所有友方摸1张牌。", effect: "colossal" } },
+  ...bleachCharacters.slice(2)
+].map(character => ({ ...character, handLimit: character.handLimit ?? characterHandLimits[character.id] ?? 4 }));
 
 const characterPacks = [
   { id: "naruto_genesis", name: "忍界初阵", series: "火影忍者", description: "围绕特殊牌区、真假伏笔、装备换位、侦察锁定与行动时序展开的首个作品扩展包。", characterIds: ["naruto", "gaara", "sakura", "shikamaru", "itachi", "sasuke", "kakashi", "hinata", "jiraiya", "orochimaru"] },
   { id: "one_piece_grand_line", name: "伟大航路", series: "海贼王", description: "以梦想航迹、伙伴协作、谎言与装备改造为核心的第二个作品扩展包。", characterIds: ["luffy", "zoro", "nami", "usopp", "sanji", "chopper", "robin", "franky", "brook", "jinbe"] },
-  { id: "demon_slayer_sun_moon", name: "日轮与血月", series: "鬼灭之刃", description: "七名剑士以呼吸态衔接攻防，三名鬼以各自的血鬼术状态博弈。", characterIds: ["tanjiro", "zenitsu", "inosuke", "shinobu", "giyu", "rengoku", "mitsuri", "nezuko", "akaza", "muzan"] }
+  { id: "demon_slayer_sun_moon", name: "日轮与血月", series: "鬼灭之刃", description: "七名剑士以呼吸态衔接攻防，三名鬼以各自的血鬼术状态博弈。", characterIds: ["tanjiro", "zenitsu", "inosuke", "shinobu", "giyu", "rengoku", "mitsuri", "nezuko", "akaza", "muzan"] },
+  { id: bleachPackId, name: "灵压交锋", series: "死神", description: "以卍解、归刃和灵力能力改变攻防方式。", characterIds: bleachCharacters.map(character => character.id) }
 ];
 
 const activeSkills = {
@@ -88,8 +148,7 @@ const activeSkills = {
   franky: { name: "改造工坊", target: "self", cost: 1, costText: "1能量 · 弃牌堆装备", effect: "workshop", text: "从弃牌堆选择1张装备牌加入手牌；觉醒后可直接装备。" },
   brook: { name: "灵魂乐章", target: "enemy", cost: 1, costText: "1能量 · 距离2内 · 每轮一次", effect: "soulConcert", text: "每轮一次，消耗1点能量，选择一名其他角色，双方各摸1张，然后目标弃1张。" },
   jinbe: { name: "海流护航", target: "other", costText: "弃1张牌", effect: "oceanGuard", text: "弃1张牌，令任意存活角色获得1点护盾。" },
-  ichigo: { name: "月牙天冲", target: "enemy", cost: 1, costText: "1能量", effect: "getsuga", text: "对距离2以内一名敌方发动一次虚拟攻击。" },
-  rukia: { name: "初舞·月白", target: "enemy", cost: 1, costText: "1能量", effect: "firstDance", text: "令一名敌方下回合少摸1张牌。" },
+  ...bleachActives,
   tanjiro: { name: "嗅觉追迹", target: "enemy", cost: 1, costText: "1能量 · 距离2内", effect: "scentPursuit", text: "私下查看目标1张随机手牌，并公开放置破绽；下一次对其普通突击额外需要1张防御。" },
   zenitsu: { name: "蓄雷", target: "self", costText: "弃1手牌 · 结束出牌阶段", effect: "chargeThunder", text: "本回合未使用普通突击时，弃1张手牌并结束出牌阶段，获得呼吸态和1护盾。" },
 inosuke: { name: "猪突猛进", target: "enemy", cost: 1, costText: "1能量 · 距离1内", effect: "boarRush", text: "对距离1内目标发动不计次数的虚拟攻击，造成1伤害、需要1张防御。" },
@@ -119,6 +178,10 @@ const illustratedCardIds = new Set([
 const cardArtPath = cardId => illustratedCardIds.has(cardId) ? `./assets/cards/${cardId}.webp` : null;
 
 const tableSeatLayouts = {
+  3: {
+    1: { x: 26, y: 8 },
+    2: { x: 74, y: 8 }
+  },
   4: {
     1: { x: 13, y: 43 },
     2: { x: 50, y: 8 },
@@ -137,6 +200,57 @@ const tableSeatLayouts = {
 
 function tableSeatPosition(playerCount, seat) {
   return tableSeatLayouts[playerCount]?.[seat] || { x: 50, y: 10 };
+}
+
+const landlordStanceText = "出牌阶段每回合一次，消耗1能量。进攻让本回合下一次进入响应结算的普通突击额外需要1张防御；防守立即获得1点护盾。";
+
+function isLandlordSetup(config, humanCharacterId) {
+  const { characterIds, landlordSeat, bid } = config || {};
+  return Array.isArray(characterIds) && characterIds.length === 3 && characterIds[0] === humanCharacterId
+    && new Set(characterIds).size === 3 && characterIds.every(id => getCharacter(id))
+    && [0, 1, 2].includes(landlordSeat) && [1, 2, 3].includes(bid);
+}
+
+function createLandlordAuction(humanCharacterId, random, characterPool = characters.map(character => character.id)) {
+  const candidates = [...new Set(characterPool)].filter(id => id !== humanCharacterId && getCharacter(id));
+  if (!getCharacter(humanCharacterId) || candidates.length < 2) throw new Error("斗地主需要三名不同角色");
+  const startSeat = Math.floor(random() * 3);
+  const characterIds = [humanCharacterId];
+  while (characterIds.length < 3) {
+    const [id] = candidates.splice(Math.floor(random() * candidates.length), 1);
+    characterIds.push(id);
+  }
+  return { characterIds, startSeat, currentSeat: startSeat, highBid: 0, highSeat: null, bidLog: [], result: null };
+}
+
+function landlordBidOptions(auction) {
+  return auction.result ? [] : [0, ...[1, 2, 3].filter(bid => bid > auction.highBid)];
+}
+
+function landlordStartingBonus(bid) { return 4 - bid; }
+
+function submitLandlordBid(auction, bid) {
+  if (!landlordBidOptions(auction).includes(bid)) return false;
+  const seat = auction.currentSeat;
+  auction.bidLog.push({ seat, bid });
+  if (bid > 0) {
+    auction.highBid = bid;
+    auction.highSeat = seat;
+  }
+  if (bid === 3 || auction.bidLog.length === 3) {
+    auction.result = { characterIds: [...auction.characterIds], landlordSeat: auction.highSeat ?? auction.startSeat, bid: auction.highBid || 2 };
+    auction.currentSeat = null;
+  } else {
+    auction.currentSeat = (seat + 1) % 3;
+  }
+  return true;
+}
+
+function chooseLandlordAiBid(auction, random) {
+  const character = getCharacter(auction.characterIds[auction.currentSeat]);
+  const maximum = /输出|爆发/.test(character.role) ? 3 : (character.hp >= 4 ? 2 : 1);
+  const lowest = auction.highBid + 1;
+  return random() < .25 || lowest > maximum ? 0 : lowest;
 }
 
 const cardDefinitions = {
@@ -185,26 +299,47 @@ const cardDefinitions = {
 
 const deckProfiles = {
   standard144: {
-    attack: 31, guard: 20, heal: 11, focus: 6, overdrive: 5, adapt: 3,
-    counter: 5, memory_exchange: 3, equipment_shift: 2, tactical_relay: 3, energy_auction: 1, intervene: 3, initiative_swap: 1, limit_contract: 3,
-    dimensional_barrage: 2, rift_invasion: 2, will_duel: 2, mind_burn: 2, energy_collapse: 2,
-    causal_mark: 3, rhythm_break: 3, guardian_oath: 3, return_route: 2, delayed_cast: 3, echo_script: 3,
-    weapon: 2, piercer: 2, repeater: 2, impact_hammer: 1, armor: 2, reflector: 2, adaptive_armor: 1, limit_shield: 1, charm: 2, battery: 2, memory_core: 2, life_pendant: 1
+    attack: 34, guard: 22, heal: 12, focus: 6, overdrive: 5, adapt: 3,
+    counter: 5, tactical_relay: 3, intervene: 3, limit_contract: 3,
+    dimensional_barrage: 2, rift_invasion: 2, will_duel: 3, mind_burn: 2, energy_collapse: 3,
+    causal_mark: 3, guardian_oath: 3, return_route: 2, delayed_cast: 3, echo_script: 3,
+    weapon: 2, piercer: 2, repeater: 2, impact_hammer: 2, armor: 2, reflector: 2, adaptive_armor: 2, limit_shield: 1, charm: 2, battery: 2, memory_core: 2, life_pendant: 1
   },
   compact80: {
-    attack: 17, guard: 11, heal: 6, focus: 3, overdrive: 3, adapt: 2,
-    counter: 3, memory_exchange: 2, equipment_shift: 1, tactical_relay: 2, energy_auction: 1, intervene: 2, initiative_swap: 1, limit_contract: 1,
-    dimensional_barrage: 1, rift_invasion: 1, will_duel: 1, mind_burn: 1, energy_collapse: 1,
-    causal_mark: 2, rhythm_break: 1, guardian_oath: 2, return_route: 1, delayed_cast: 1, echo_script: 1,
+    attack: 19, guard: 12, heal: 7, focus: 3, overdrive: 3, adapt: 2,
+    counter: 4, tactical_relay: 2, intervene: 2, limit_contract: 1,
+    dimensional_barrage: 1, rift_invasion: 1, will_duel: 2, mind_burn: 1, energy_collapse: 1,
+    causal_mark: 2, guardian_oath: 2, return_route: 1, delayed_cast: 1, echo_script: 1,
     weapon: 1, piercer: 1, repeater: 1, impact_hammer: 1, armor: 1, reflector: 1, adaptive_armor: 1, limit_shield: 1, charm: 1, battery: 1, memory_core: 1, life_pendant: 1
   }
 };
 
 // 保留默认导出，便于旧的图鉴和外部调试代码平滑过渡。
 const deckRecipe = deckProfiles.standard144;
+const activeCardDefinitions = Object.values(cardDefinitions).filter(card =>
+  Object.values(deckProfiles).some(recipe => recipe[card.id] > 0)
+);
 
 function getCharacter(id) { return characters.find(character => character.id === id); }
 function getMode(id) { return modes.find(mode => mode.id === id); }
+
+
+function createSeededRandom(seed) {
+  let value = Number(seed) >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function createRandomSeed() {
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    const value = new Uint32Array(1);
+    crypto.getRandomValues(value);
+    return value[0] || 1;
+  }
+  return (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0 || 1;
+}
 
 
 const ONE_PIECE_PACK = "one_piece_grand_line";
@@ -1152,15 +1287,579 @@ function handleDemonSlayerEvent(game, event) {
 
 
 
+const BLEACH_IDS = new Set(["ichigo", "rukia", "byakuya", "hitsugaya", "kenpachi", "urahara", "aizen", "orihime", "uryu", "ulquiorra"]);
+const BLEACH_DAMAGE_CARDS = new Set(["dimensional_barrage", "rift_invasion", "will_duel", "mind_burn", "energy_collapse"]);
+const BLEACH_FORM_NAMES = {
+  ichigo: "天锁斩月",
+  byakuya: "千本桜景严",
+  kenpachi: "卍解",
+  urahara: "观音开红姬改",
+  aizen: "崩玉解放",
+  ulquiorra: "归刃·黑翼大魔"
+};
+
+function isBleachCharacter(value) {
+  return BLEACH_IDS.has(typeof value === "string" ? value : value?.characterId || value?.id);
+}
+
+function initializeBleachState(player) {
+  if (isBleachCharacter(player)) player.bleach = {};
+}
+
+function bleachExtraAttacks(player) {
+  return Number(player?.characterId === "ichigo" && Boolean(player.bleach?.form));
+}
+
+function bleachUnlimitedRange(player) { return Boolean(bleachExtraAttacks(player)); }
+
+function bleachRangeBonus(player, card) {
+  return Number(player?.characterId === "kenpachi" && card?.id === "attack" && Boolean(player.bleach?.range));
+}
+
+function bleachCardBlocked(player, card, targetId) {
+  return Boolean(player?.turnFlags?.bleachThaw &&
+    (card.id === "attack" || (card.id === "adapt" && targetId != null && targetId !== player.id) || BLEACH_DAMAGE_CARDS.has(card.id)));
+}
+
+function bleachTargets(game, sourceId, range, ally, includeSelf = false) {
+  return game.players.filter(target => target.alive && (target.id === sourceId
+    ? includeSelf
+    : game.distance(sourceId, target.id) <= range && (game.mode.id === "classic8" || game.isAlly(sourceId, target.id) === ally)))
+    .map(target => target.id);
+}
+
+function reconstructionOptions(target) {
+  return [
+    target.hp < target.maxHp && { value: "heal", label: "回复1点体力" },
+    target.poison > 0 && { value: "poison", label: "清除1层毒素" },
+    target.frozenDraw > 0 && { value: "frozenDraw", label: "清除摸牌冻结" },
+    target.energyLocked && { value: "energyLocked", label: "清除能量封锁" }
+  ].filter(Boolean);
+}
+
+function availableEquipment(game, target) {
+  return game.discard.filter(card => card.type === "equipment" && !target.equipment[card.slot]);
+}
+
+function getBleachActive(game, id) {
+  const player = game.player(id);
+  const base = bleachActives[player?.characterId];
+  if (!base || !player.bleach?.form) return base;
+  switch (player.characterId) {
+    case "ichigo": return { ...base, name: "黑色月牙", effect: "bleachBlackGetsuga", text: "无视距离，对一名敌人发动1伤害、需2张防御的技能攻击。" };
+    case "byakuya": return { ...base, name: "歼景", effect: "bleachSwordCircle", target: "enemy", text: "对距离2内一名敌人发动2伤害、需2张防御的技能攻击。" };
+    case "urahara": return { ...base, name: "重构", effect: "bleachReconstruct", costText: "1能量", text: "令距离2内一名友方回复1体力，或清除1层毒素、摸牌冻结、能量封锁中的一项。" };
+    case "ulquiorra": return { ...base, name: "黑虚闪", effect: "bleachBlackCero", text: "对距离3内一名敌人发动1伤害、需2张防御的技能攻击。" };
+    default: return base;
+  }
+}
+
+function getBleachActiveTargets(game, id) {
+  const player = game.player(id);
+  const skill = getBleachActive(game, id);
+  if (!player?.alive || !player.bleach || !skill || player.turnFlags.activeUsed || player.energy < skill.cost) return [];
+  const enemies = range => bleachTargets(game, id, range, false);
+  const allies = () => bleachTargets(game, id, 2, true, true);
+  switch (skill.effect) {
+    case "bleachBlackGetsuga": return enemies(Infinity);
+    case "bleachBlackCero": return enemies(3);
+    case "bleachBow": return (player.bleach.arrows || 0) > 0 ? enemies(3) : [];
+    case "bleachEyepatch": return player.bleach.form ? [] : [id];
+    case "bleachPetal": return player.hand.some(card => card.type === "basic")
+      ? allies().filter(target => target !== id && player.bleach.petals?.targetId !== target) : [];
+    case "bleachRework": return player.hand.length ? allies().filter(target => availableEquipment(game, game.player(target)).length) : [];
+    case "bleachReconstruct": return allies().filter(target => reconstructionOptions(game.player(target)).length);
+    case "bleachShield": return allies().filter(target => game.player(target).shield < 3);
+    default: return enemies(2);
+  }
+}
+
+function bleachAttack(game, sourceId, targetId, damage, requiredGuards, origin = "active", onComplete = null) {
+  const result = game.beginAttack({ sourceId, targetId, damage, requiredGuards, origin, onComplete });
+  return { ...result, pending: Boolean(game.pendingChoice || game.pendingDiscard || game.pendingResponse) };
+}
+
+function reconstruct(game, id, targetId) {
+  const target = game.player(targetId), options = reconstructionOptions(target);
+  return game.requestChoice(id, {
+    title: "重构",
+    text: `选择为${game.nameOf(targetId)}进行一次回复或净化。`,
+    options,
+    aiChoice: target.hp <= 2 && target.hp < target.maxHp ? "heal" : options.find(option => option.value === "poison")?.value,
+    onResolve: value => {
+      if (value === "heal") game.resolveHeal(id, targetId);
+      else if (value === "poison") target.poison = Math.max(0, target.poison - 1);
+      else if (value === "frozenDraw") target.frozenDraw = 0;
+      else if (value === "energyLocked") target.energyLocked = false;
+    }
+  });
+}
+
+function reworkEquipment(game, player, target) {
+  const aiCost = player.human ? null : [...player.hand].sort((a, b) => game.aiCardValue(player, a) - game.aiCardValue(player, b))[0];
+  const options = availableEquipment(game, target)
+    .sort((a, b) => game.aiEquipmentValue(b) - game.aiEquipmentValue(a))
+    .map(card => ({ value: card.uid, label: `装备【${card.name}】` }));
+  return game.requestDiscard(player.id, 1, {
+    reason: "红姬改造：请选择1张手牌弃置",
+    allowedUids: aiCost ? [aiCost.uid] : null,
+    onComplete: removed => {
+      if (!removed.length) return;
+      game.requestChoice(player.id, {
+        title: "红姬改造：选择装备",
+        options,
+        aiChoice: options[0]?.value,
+        onResolve: uid => {
+          const index = game.discard.findIndex(card => card.uid === uid && !target.equipment[card.slot]);
+          if (index === -1 || !target.alive) return;
+          const [card] = game.discard.splice(index, 1);
+          game.moveEquipment(target.id, card.slot, card, player.id);
+          game.log("event", `${game.nameOf(target.id)}装上了【${card.name}】`);
+        }
+      });
+    }
+  });
+}
+
+function useBleachActive(game, id, targetId) {
+  if (!getBleachActiveTargets(game, id).includes(targetId)) return { ok: false, reason: "消耗不足或目标不合法" };
+  const player = game.player(id), target = game.player(targetId), skill = getBleachActive(game, id), state = player.bleach;
+  player.energy -= skill.cost;
+  player.turnFlags.activeUsed = true;
+  game.log("signature", `${game.nameOf(id)}发动主动技「${skill.name}」`);
+  switch (skill.effect) {
+    case "bleachBlackGetsuga":
+    case "bleachBlackCero": return bleachAttack(game, id, targetId, 1, 2);
+    case "bleachSwordCircle": return bleachAttack(game, id, targetId, 2, 2);
+    case "bleachGetsuga":
+    case "bleachCero": return bleachAttack(game, id, targetId, 1, 1);
+    case "bleachMoon":
+      state.moon = { targetId, press: true };
+      break;
+    case "bleachPetal": state.petals = { targetId }; break;
+    case "bleachFrost": state.frost = { targetId }; break;
+    case "bleachEyepatch":
+      state.eyepatch = true;
+      game.loseHp(id, 1, null, "bleachEyepatch");
+      break;
+    case "bleachRework": return reworkEquipment(game, player, target);
+    case "bleachReconstruct": return reconstruct(game, id, targetId);
+    case "bleachMirror": state.mirror = { targetId }; break;
+    case "bleachShield": {
+      if (game.gainShield(targetId, 1, id) > 0 && targetId !== id) {
+        if (state.shieldRound !== game.round) state.shieldPositions = {};
+        state.shieldRound = game.round;
+        (state.shieldPositions[targetId] ||= []).push(target.shield);
+      }
+      break;
+    }
+    case "bleachBow":
+      state.arrows -= 1;
+      return bleachAttack(game, id, targetId, 1, 1);
+  }
+  return { ok: true };
+}
+
+function getBleachSignatureTargets(game, id) {
+  const player = game.player(id), state = player?.bleach;
+  if (!player?.alive || !state || state.form) return [];
+  switch (player.characterId) {
+    case "ichigo":
+    case "aizen": return state.released ? [] : [id];
+    case "kenpachi":
+    case "ulquiorra": return !state.released && player.hp <= 2 ? [id] : [];
+    case "byakuya": return [id];
+    case "hitsugaya": return state.iceFlowers ? [] : [id];
+    case "rukia": return state.moon && game.player(state.moon.targetId)?.alive ? [state.moon.targetId] : [];
+    case "urahara": return bleachTargets(game, id, 2, true, true).filter(target => reconstructionOptions(game.player(target)).length);
+    case "orihime": return bleachTargets(game, id, 2, true, true).filter(target => state.rejection?.targetId !== target);
+    case "uryu": return state.arrows > 0 ? bleachTargets(game, id, 3, false) : [];
+    default: return [];
+  }
+}
+
+function setBleachForm(game, player, duration, once = false) {
+  player.bleach.form = { name: BLEACH_FORM_NAMES[player.characterId], turn: game.turnNumber, duration };
+  if (once) player.bleach.released = true;
+}
+
+function useBleachSignature(game, id, targetId) {
+  if (!getBleachSignatureTargets(game, id).includes(targetId)) return { ok: false, reason: "目标不合法" };
+  const player = game.player(id), state = player.bleach;
+  switch (player.characterId) {
+    case "ichigo":
+      setBleachForm(game, player, "nextEnd", true);
+      player.attackLimit += 1;
+      break;
+    case "rukia":
+      delete state.moon;
+      return bleachAttack(game, id, targetId, 2, 2, "signature", () => {
+        if (player.alive && !game.winner) player.turnFlags.bleachThaw = true;
+      });
+    case "byakuya": setBleachForm(game, player, "nextEnd"); break;
+    case "hitsugaya": state.iceFlowers = 3; break;
+    case "kenpachi":
+      delete state.eyepatch;
+      setBleachForm(game, player, "end", true);
+      break;
+    case "urahara":
+      setBleachForm(game, player, "nextEnd");
+      return reconstruct(game, id, targetId);
+    case "aizen":
+      setBleachForm(game, player, "nextStart", true);
+      game.gainShield(id, 2, id);
+      break;
+    case "orihime": state.rejection = { targetId }; break;
+    case "uryu": {
+      const required = state.arrows + 1;
+      state.arrows = 0;
+      return bleachAttack(game, id, targetId, 2, required, "signature");
+    }
+    case "ulquiorra":
+      setBleachForm(game, player, "nextEnd", true);
+      game.gainShield(id, 1, id);
+      break;
+  }
+  return { ok: true };
+}
+
+function offerBleachAttack(game, attack, resume) {
+  const { sourceId, targetId } = attack;
+  const source = game.player(sourceId), target = game.player(targetId);
+  const context = game.activeCardContext;
+  if (attack.origin !== "attack" || context?.sourceId !== sourceId || context.card?.id !== "attack") return null;
+  const state = source.bleach;
+  const frostOwner = game.players.find(player => player.alive && player.bleach?.frost?.targetId === sourceId);
+  const petalOwner = game.players.find(player => player.alive && player.bleach?.petals?.targetId === targetId);
+  const mirror = target.bleach?.mirror?.targetId === sourceId;
+  const moon = state?.moon?.targetId === targetId && state.moon.press;
+  const transformedKenpachi = source.characterId === "kenpachi" && state?.form;
+  if (!moon && !state?.eyepatch && !state?.range && !transformedKenpachi && !mirror && !frostOwner && !petalOwner) return null;
+  const payload = { ...attack, ordinaryAttack: true };
+  const petals = () => {
+    if (!petalOwner?.alive) return resume(payload);
+    delete petalOwner.bleach.petals;
+    const basic = petalOwner.hand.filter(card => card.type === "basic");
+    if (!basic.length || payload.requiredGuards <= 0) return resume(payload);
+    const cheapest = [...basic].sort((a, b) => game.aiCardValue(petalOwner, a) - game.aiCardValue(petalOwner, b))[0];
+    const available = game.guardResources(targetId, true);
+    return game.requestChoice(petalOwner.id, {
+      title: "千本桜",
+      text: `你可弃1张基础牌，为${game.nameOf(targetId)}补1张防御。`,
+      options: [{ value: "pass", label: "保留手牌" }, ...basic.map(card => ({ value: card.uid, label: `弃置【${card.name}】` }))],
+      aiChoice: game.aiIsAlly(petalOwner.id, targetId) && available + 1 === payload.requiredGuards ? cheapest.uid : "pass",
+      onResolve: uid => {
+        if (uid !== "pass" && game.removeCard(petalOwner.id, uid)) payload.bleachPetalGuard = 1;
+        resume(payload);
+      }
+    });
+  };
+  const frost = () => {
+    if (!frostOwner?.alive) return petals();
+    delete frostOwner.bleach.frost;
+    if (!source.hand.length) {
+      payload.damage = Math.max(0, payload.damage - 1);
+      return petals();
+    }
+    const cheapest = [...source.hand].sort((a, b) => game.aiCardValue(source, a) - game.aiCardValue(source, b))[0];
+    return game.requestChoice(sourceId, {
+      title: "冰缚",
+      text: "弃置另一张手牌以保持突击伤害；否则伤害减少1。",
+      options: [{ value: "pass", label: "伤害 −1" }, ...source.hand.map(card => ({ value: card.uid, label: `弃置【${card.name}】` }))],
+      aiChoice: payload.damage > target.shield && target.hand.length < payload.requiredGuards ? cheapest.uid : "pass",
+      onResolve: uid => {
+        if (uid === "pass" || !game.removeCard(sourceId, uid)) payload.damage = Math.max(0, payload.damage - 1);
+        petals();
+      }
+    });
+  };
+  if (moon) {
+    state.moon.press = false;
+    payload.requiredGuards += 1;
+  }
+  if (state?.range) delete state.range;
+  if (state?.eyepatch) {
+    delete state.eyepatch;
+    payload.damage += 1;
+  }
+  if (transformedKenpachi) {
+    payload.damage += 1;
+    payload.requiredGuards += 1;
+    const firstEvent = game.eventHistory.length;
+    payload.onComplete = () => {
+      const hit = game.eventHistory.slice(firstEvent).some(event =>
+        event.type === "damageApplied" && event.sourceId === sourceId && event.targetId === targetId
+        && event.cardUid === context.card.uid && event.actualHpLoss > 0);
+      if (hit && source.alive && !game.winner) game.loseHp(sourceId, 1, null, "bleachRecoil", attack.onComplete);
+      else attack.onComplete?.();
+    };
+  }
+  if (mirror) {
+    delete target.bleach.mirror;
+    const free = Boolean(target.bleach.form);
+    const hand = target.hand;
+    if (free || hand.length) {
+      const options = free ? [{ value: "use", label: "消除突击" }]
+        : hand.map(card => ({ value: card.uid, label: `弃置【${card.name}】并消除突击` }));
+      const cheapest = [...hand].sort((a, b) => game.aiCardValue(target, a) - game.aiCardValue(target, b))[0];
+      return game.requestChoice(targetId, {
+        title: "镜花水月",
+        options: [{ value: "pass", label: "保留手牌，正常结算" }, ...options],
+        aiChoice: free || (payload.damage > target.shield && game.guardResources(targetId, true) < payload.requiredGuards)
+          ? (free ? "use" : cheapest.uid) : "pass",
+        onResolve: uid => {
+          if (uid !== "pass" && (free || game.removeCard(targetId, uid))) {
+            game.notifyCardCancelled(sourceId, "镜花水月", context.card, targetId, targetId);
+            attack.onComplete?.();
+          } else frost();
+        }
+      });
+    }
+  }
+  return frost();
+}
+
+function offerBleachDamage(game, damage, resume) {
+  const { targetId, amount, ordinaryAttack } = damage;
+  if (!ordinaryAttack || amount <= 0) return null;
+  const owner = game.players.find(player => player.alive && player.bleach?.iceFlowers > 0);
+  if (!owner) return null;
+  return game.requestChoice(owner.id, {
+    title: "大红莲冰轮丸",
+    text: `是否消耗1枚冰花，令${game.nameOf(targetId)}受到的伤害减少1？`,
+    options: [{ value: "pass", label: "保留冰花" }, { value: "use", label: "消耗1枚冰花" }],
+    aiChoice: game.aiIsAlly(owner.id, targetId) ? "use" : "pass",
+    onResolve: choice => {
+      if (choice === "use") {
+        owner.bleach.iceFlowers -= 1;
+        game.log("event", `${game.nameOf(owner.id)}消耗冰花，令伤害−1`);
+        resume(Math.max(0, amount - 1));
+      } else resume(amount);
+    }
+  });
+}
+
+function reduceBleachHpLoss(game, { targetId, amount }) {
+  if (amount <= 0) return amount;
+  const owner = game.players.find(player => player.alive && player.bleach?.rejection?.targetId === targetId);
+  if (!owner) return amount;
+  delete owner.bleach.rejection;
+  game.log("event", `${game.nameOf(owner.id)}以双天归盾抵消${Math.min(amount, 2)}点伤害`);
+  return Math.max(0, amount - 2);
+}
+
+function chargeArrow(player) {
+  if (player?.characterId !== "uryu" || !player.alive || !player.bleach || player.roundFlags.bleachArrow) return;
+  player.roundFlags.bleachArrow = true;
+  player.bleach.arrows = Math.min(2, (player.bleach.arrows || 0) + 1);
+}
+
+function handleBleachEvent(game, event) {
+  const source = game.player(event.sourceId), target = game.player(event.targetId);
+  const player = game.player(event.playerId);
+  const state = player?.bleach;
+  switch (event.type) {
+    case "turnStart":
+      if (!state) break;
+      for (const effect of ["moon", "petals", "frost", "mirror", "rejection", "iceFlowers"]) delete state[effect];
+      if (state.form?.duration === "nextStart") delete state.form;
+      break;
+    case "turnEnd":
+      if (!state) break;
+      delete player.turnFlags.bleachThaw;
+      delete state.eyepatch;
+      if (state.range?.turn < game.turnNumber) delete state.range;
+      if (state.form?.duration === "end" || (state.form?.duration === "nextEnd" && state.form.turn < game.turnNumber)) delete state.form;
+      break;
+    case "playerEliminated":
+      if (state) player.bleach = {};
+      for (const owner of game.players) {
+        if (!owner.bleach) continue;
+        for (const key of ["moon", "petals", "frost", "mirror", "rejection"]) {
+          if (owner.bleach[key]?.targetId === event.playerId) delete owner.bleach[key];
+        }
+        if (owner.bleach.shieldPositions) delete owner.bleach.shieldPositions[event.playerId];
+      }
+      break;
+    case "attackFullyDefended":
+      if (!(event.requiredGuards > 0)) break;
+      if (source?.alive && source.characterId === "ichigo" && source.bleach && event.ordinaryAttack && !source.roundFlags.bleachResolve) {
+        source.roundFlags.bleachResolve = true;
+        game.gainEnergy(source.id, 1);
+      }
+      chargeArrow(target);
+      break;
+    case "damageApplied":
+      if (event.actualHpLoss <= 0) break;
+      if (event.ordinaryAttack) chargeArrow(source);
+      if (target?.characterId === "kenpachi" && target.bleach && source?.alive && source.id !== target.id
+        && !game.aiIsAlly(target.id, source.id) && !target.roundFlags.bleachRange) {
+        target.roundFlags.bleachRange = true;
+        target.bleach.range = { turn: game.turnNumber };
+      }
+      if (target?.characterId === "ulquiorra" && target.bleach && target.hp > 0 && event.actualHpLoss >= 2 && !target.roundFlags.bleachFortitude) {
+        target.roundFlags.bleachFortitude = true;
+        game.gainEnergy(target.id, 1);
+      }
+      break;
+    case "equipmentChanged":
+      if (!event.entered || event.left) break;
+      for (const owner of game.players) {
+        if (owner.alive && owner.characterId === "urahara" && owner.bleach && owner.id !== event.targetId && !owner.roundFlags.bleachRefit
+          && game.aiIsAlly(owner.id, event.targetId)) {
+          owner.roundFlags.bleachRefit = true;
+          game.gainEnergy(owner.id, 1);
+        }
+      }
+      break;
+    case "shieldAbsorbed":
+    case "shieldSpent":
+      if (event.amount <= 0) break;
+      for (const owner of game.players) {
+        if (!owner.alive || owner.characterId !== "orihime" || owner.bleach?.shieldRound !== game.round) continue;
+        const positions = owner.bleach.shieldPositions[event.targetId];
+        if (!positions?.length) continue;
+        owner.bleach.shieldPositions[event.targetId] = positions.map(position => position - event.amount).filter(position => position > 0);
+        if (event.type === "shieldAbsorbed" && positions[0] <= event.amount && !owner.roundFlags.bleachShieldEnergy) {
+          owner.roundFlags.bleachShieldEnergy = true;
+          game.gainEnergy(owner.id, 1);
+        }
+      }
+      break;
+  }
+}
+
+function canReachOrdinaryAttack(game, source, target) {
+  return source.alive && source.id !== target.id && game.distance(source.id, target.id) <= game.attackRange(source.id);
+}
+
+function attackThreat(game, source, target) {
+  if (!canReachOrdinaryAttack(game, source, target) || !source.hand.length) return 0;
+  return Math.min(source.hand.length, 4) + Number(Boolean(source.equipment.weapon)) + Number(source.hp >= 3);
+}
+
+function scoreBleachAttack(game, id, targetId) {
+  const actor = game.player(id), target = game.player(targetId);
+  const ignoresArmor = actor.equipment.weapon?.id === "piercer";
+  const armor = Number(!ignoresArmor && target.armorReady && target.equipment.armor?.id === "armor");
+  const damage = 2 + Number(Boolean(actor.turnFlags.nextAttackBonus)) - target.shield - armor;
+  const blocked = target.characterId === "gaara" && target.hand.length > 0 && !target.roundFlags.sandShield;
+  if (damage <= 0 || blocked) return -Infinity;
+  return 60 + (damage >= target.hp ? 18 : 0) - target.hp * 5 - target.hand.length * 7 - target.shield * 5 - armor * 6;
+}
+
+function scoreBleachTarget(game, id, targetId, signature = false) {
+  const actor = game.player(id), target = game.player(targetId);
+  const skill = signature ? game.characterOf(actor).signature : getBleachActive(game, id);
+  const ally = game.aiIsAlly(id, targetId);
+  if ((skill.target === "enemy" && ally) || (skill.target === "ally" && !ally)) return -Infinity;
+  const friendly = skill.target === "ally";
+  let score = friendly
+    ? 40 + (target.maxHp - target.hp) * 7 + (target.hp <= 2 ? 8 : 0) - target.shield * 3
+    : skill.target === "enemy" ? 70 - target.hp * 4 - target.shield * 4 - target.hand.length : 52;
+  if (signature) {
+    if (actor.characterId === "ichigo" && !actor.hand.some(card => card.id === "attack" || card.id === "adapt")) return -Infinity;
+    if (actor.characterId === "kenpachi") {
+      const strike = actor.hand.find(card => card.id === "attack");
+      const candidates = strike && actor.attacksUsed < actor.attackLimit ? game.getAITargets(id, game.getCardTargets(id, strike)) : [];
+      if (!candidates.some(target => scoreBleachAttack(game, id, target) >= 37) || (actor.hp <= 1 && !actor.hand.some(card => card.id === "heal"))) return -Infinity;
+    }
+    if (actor.characterId === "aizen" && actor.shield >= 2 && !actor.bleach.mirror) return -Infinity;
+    if (actor.characterId === "orihime" && target.shield >= 2 && target.hp >= 3) return -Infinity;
+    return score + 40;
+  }
+  if (skill.effect === "bleachMoon") {
+    const strike = actor.hand.find(card => card.id === "attack");
+    const canStrike = strike && actor.attacksUsed < actor.attackLimit && game.getCardTargets(id, strike).includes(targetId);
+    const charge = actor.hand.filter(card => card.id === "focus").length;
+    if (actor.energy + charge + Number(canStrike && !actor.roundFlags.damageEnergy) >= game.signatureCost(id) + skill.cost) return score + 16;
+    return canStrike && target.hand.length > 0 && actor.energy <= 2 ? score : -Infinity;
+  }
+  if (skill.effect === "bleachEyepatch") {
+    const strike = actor.hand.find(card => card.id === "attack");
+    if (actor.hp <= 2 || !strike || actor.attacksUsed >= actor.attackLimit) return -Infinity;
+    const candidates = game.getAITargets(id, game.getCardTargets(id, strike));
+    const minimum = actor.hp === 3 && !actor.hand.some(card => card.id === "heal") ? 59 : 47;
+    if (!candidates.some(target => scoreBleachAttack(game, id, target) >= minimum)) return -Infinity;
+  }
+  if (skill.effect === "bleachMirror") {
+    const threat = attackThreat(game, target, actor);
+    if (threat <= 0 || !actor.hand.length && !actor.bleach.form || actor.shield >= 2 && !actor.bleach.form) return -Infinity;
+    return 40 + threat * 10;
+  }
+  if (skill.effect === "bleachFrost") {
+    const threatened = game.players.filter(player => player.alive && game.aiIsAlly(id, player.id))
+      .map(player => attackThreat(game, target, player) * (player.shield === 0 ? 2 : 1));
+    const threat = Math.max(0, ...threatened);
+    if (threat <= 0 || actor.bleach.iceFlowers && actor.energy <= 1 && threat <= 4) return -Infinity;
+    return 40 + threat * 5;
+  }
+  if (skill.effect === "bleachPetal") {
+    const threat = Math.max(0, ...game.players.filter(enemy => !game.aiIsAlly(id, enemy.id)).map(enemy => attackThreat(game, enemy, target)));
+    if (!threat || target.shield >= 2 || actor.energy >= 2 && actor.energy < 4 && target.hp >= 3) return -Infinity;
+    return score + threat * 5;
+  }
+  if (skill.effect === "bleachRework" && availableEquipment(game, target).every(card => game.aiEquipmentValue(card) < 7)) return -Infinity;
+  return score;
+}
+
+function getBleachForm(game, id) {
+  const player = game.player(id), state = player?.bleach;
+  if (!state) return "";
+  if (state.iceFlowers) return `冰花 ${state.iceFlowers}`;
+  if (player.turnFlags.bleachThaw) return "解冻";
+  if (!state.form) return "";
+  if (state.form.duration === "nextEnd") return `${state.form.name} · ${state.form.turn === game.turnNumber ? 2 : 1}回合`;
+  return state.form.name;
+}
+
+function getBleachStatuses(game, id) {
+  const player = game.player(id), state = player?.bleach;
+  const statuses = [];
+  if (state?.form) {
+    const { name, duration, turn } = state.form;
+    const end = duration === "nextStart" ? "下个自己的回合开始时结束"
+      : duration === "end" || turn < game.turnNumber && game.currentPlayerId === id ? "当前回合结束时解除"
+        : "下个自己的回合结束时解除";
+    statuses.push({ label: name, text: end, tone: "buff" });
+  }
+  if (state?.iceFlowers) statuses.push({ label: "冰花", text: `余${state.iceFlowers}枚 · 自己下回合开始时消失`, tone: "buff" });
+  if (state?.eyepatch) statuses.push({ label: "眼罩解除", text: "本回合下一张普通突击伤害+1", tone: "buff" });
+  if (state?.range) statuses.push({ label: "索敌", text: "下一张普通突击距离+1，至下个自己的回合结束", tone: "buff" });
+  if (player?.characterId === "uryu") statuses.push({ label: "灵子箭", text: `${state?.arrows || 0}/2枚`, tone: "buff" });
+  if (player?.turnFlags.bleachThaw) statuses.push({ label: "解冻", text: "本回合不能主动使用突击或伤害策略牌", tone: "danger" });
+  const names = { moon: "月白", petals: "千本桜", frost: "冰缚", mirror: "镜花水月", rejection: "双天归盾" };
+  for (const owner of game.players) {
+    if (!owner.alive || !owner.bleach) continue;
+    for (const [key, label] of Object.entries(names)) {
+      if (owner.bleach[key]?.targetId === id) {
+        statuses.push({ label, text: `由${game.nameOf(owner.id)}施加，最迟于其下回合开始时解除`, tone: ["petals", "rejection"].includes(key) ? "buff" : "danger" });
+      }
+    }
+  }
+  return statuses;
+}
+
+
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const MAX_SHIELD = 3;
 
 class GameEngine {
-  constructor({ modeId, humanCharacterId, random = Math.random, fixedAnchorSeat = null, characterPool = null } = {}) {
+  constructor({ modeId, humanCharacterId, random = Math.random, fixedAnchorSeat = null, characterPool = null, landlord = null, landlordBuffs = null } = {}) {
     this.random = random;
     this.fixedAnchorSeat = fixedAnchorSeat;
     this.characterPool = characterPool;
     this.mode = getMode(modeId) || getMode("classic8");
     this.humanCharacterId = humanCharacterId || characters[0].id;
+    if (this.mode.id === "landlord1v2") {
+      if (!isLandlordSetup(landlord, this.humanCharacterId)) throw new Error("斗地主缺少有效的叫分结果");
+      this.landlord = { characterIds: [...landlord.characterIds], landlordSeat: landlord.landlordSeat, bid: landlord.bid };
+      this.landlordBuffs = {
+        extraDraw: landlordBuffs?.extraDraw ?? true,
+        extraAttack: landlordBuffs?.extraAttack ?? true
+      };
+    }
     this.players = [];
     this.deck = [];
     this.discard = [];
@@ -1192,13 +1891,18 @@ class GameEngine {
   setup() {
     this.deck = this.shuffle(this.buildDeck());
     const pool = Array.isArray(this.characterPool) && this.characterPool.length ? new Set(this.characterPool) : null;
-    const available = this.shuffle(characters.filter(c => c.id !== this.humanCharacterId && (!pool || pool.has(c.id))));
-    let roleList = [...this.mode.roles];
+    const available = this.landlord
+      ? this.landlord.characterIds.slice(1).map(getCharacter)
+      : this.shuffle(characters.filter(c => c.id !== this.humanCharacterId && (!pool || pool.has(c.id))));
+    let roleList = this.landlord
+      ? this.landlord.characterIds.map((_, seat) => seat === this.landlord.landlordSeat ? "landlord" : "coalition")
+      : [...this.mode.roles];
     if (this.mode.id === "classic8") roleList = this.shuffle(roleList);
     this.players = Array.from({ length: this.mode.playerCount }, (_, seat) => {
       const character = seat === 0 ? getCharacter(this.humanCharacterId) : available[seat - 1];
       const roleId = roleList[seat];
       const lordBonus = roleId === "lord" ? 1 : 0;
+      const hpBonus = roleId === "landlord" ? 1 : lordBonus;
       return {
         id: `p${seat}`,
         seat,
@@ -1207,8 +1911,8 @@ class GameEngine {
         roleId,
         revealed: this.mode.publicRoles.includes(roleId),
         alive: true,
-        hp: character.hp + lordBonus,
-        maxHp: character.hp + lordBonus,
+        hp: character.hp + hpBonus,
+        maxHp: character.hp + hpBonus,
         baseHandLimit: character.handLimit,
         handLimitModifier: lordBonus,
         energy: 0,
@@ -1256,14 +1960,19 @@ class GameEngine {
 
     for (const player of this.players) initializeOnePieceState(player, this.characterOf(player));
     for (const player of this.players) initializeDemonSlayerState(player, this.characterOf(player));
-    for (const player of this.players) this.draw(player.id, player.baseHandLimit + player.handLimitModifier, false);
+    for (const player of this.players) initializeBleachState(player);
+    for (const player of this.players) {
+      const bonus = player.roleId === "landlord" ? landlordStartingBonus(this.landlord.bid) : player.handLimitModifier;
+      this.draw(player.id, player.baseHandLimit + bonus, false);
+    }
     const lord = this.players.find(player => player.roleId === "lord");
     this.anchorSeat = this.mode.id === "ranked2v2"
       ? (this.fixedAnchorSeat ?? Math.floor(this.random() * this.players.length))
-      : (lord?.seat ?? 0);
+      : (this.landlord?.landlordSeat ?? lord?.seat ?? 0);
     this.anchorSeatRoll = this.mode.id === "ranked2v2" ? this.anchorSeat : null;
     this.log("system", `对局开始：${this.mode.name}`);
     if (lord) this.log("event", `${this.nameOf(lord)}公开身份：${roles.lord.name}`);
+    if (this.landlord) this.log("event", `${this.nameOf(this.players[this.anchorSeat])}以${this.landlord.bid}分成为地主`);
     this.startRound();
     return this;
   }
@@ -1379,13 +2088,15 @@ class GameEngine {
     player.nextAttackState = { bonus: false, ignoreArmor: false, requiredGuards: 0, shadowNeckTarget: null };
     this.emitOnePieceEvent({ type: "turnStart", sourceId: playerId, playerId });
     player.attacksUsed = 0;
-    player.attackLimit = 1 + (player.equipment.weapon?.id === "repeater" ? 1 : 0);
+    const landlordBuffs = player.roleId === "landlord" ? this.landlordBuffs : null;
+    player.attackLimit = 1 + Number(player.equipment.weapon?.id === "repeater") + Number(Boolean(landlordBuffs?.extraAttack)) + bleachExtraAttacks(player);
     player.rangeInfinite = false;
     this.refreshEnergyCap(player);
     this.gainEnergy(player.id, 1 + (player.equipment.charm?.id === "charm" ? 1 : 0));
 
-    let drawCount = Math.max(0, 2 - player.frozenDraw);
-    if (this.mode.id === "ranked2v2" && this.round === 1 && this.turnNumber === 1) drawCount = Math.min(drawCount, 1);
+    const extraDraw = landlordBuffs?.extraDraw && this.turnNumber > 1 ? 1 : 0;
+    let drawCount = Math.max(0, 2 + extraDraw - player.frozenDraw);
+    if ((this.mode.id === "ranked2v2" || this.landlord) && this.round === 1 && this.turnNumber === 1) drawCount = Math.min(drawCount, 1);
     player.frozenDraw = 0;
     this.draw(player.id, drawCount);
     this.log("turn", `${this.nameOf(player)}的回合`);
@@ -1447,6 +2158,7 @@ class GameEngine {
     }
     if (player?.signatureLocked > 0) player.signatureLocked -= 1;
     if (player?.energyLocked) player.energyLocked = false;
+    if (player?.turnFlags.landlordPress) player.turnFlags.landlordPress = false;
     this.expireEchoAtTurnEnd(playerId);
     for (const target of this.players) {
       if (target.sandMarkedBy === playerId && target.sandMarkSetTurn < this.turnNumber) {
@@ -1536,6 +2248,7 @@ class GameEngine {
     }
     const result = handleOnePieceEvent(this, event) || event;
     handleDemonSlayerEvent(this, event);
+    handleBleachEvent(this, event);
     return result;
   }
 
@@ -1587,7 +2300,7 @@ class GameEngine {
     const player = this.player(playerId);
     if (!player?.alive || amount <= 0) return 0;
     const before = player.shield;
-    player.shield = clamp(player.shield + amount, 0, 3);
+    player.shield = clamp(player.shield + amount, 0, MAX_SHIELD);
     const gained = player.shield - before;
     if (gained > 0) { this.telemetry.shieldGained += gained; this.emitOnePieceEvent({ type: "shieldGranted", sourceId, targetId: playerId, amount: gained }); }
     return gained;
@@ -1675,7 +2388,7 @@ class GameEngine {
     if (!target) return [];
     return this.players.filter(player => {
       if (!player.alive || player.characterId !== "sakura" || (!player.byakugoMode && this.distance(player.id, targetId) > 1)) return false;
-      if (player.id === targetId || this.mode.id === "ranked2v2") return player.id === targetId || this.isAlly(player.id, targetId);
+      if (player.id === targetId || this.mode.id !== "classic8") return player.id === targetId || this.isAlly(player.id, targetId);
       return player.revealed && target.revealed && this.isAlly(player.id, targetId);
     });
   }
@@ -1801,9 +2514,8 @@ class GameEngine {
 
   attackRange(playerId) {
     const player = this.player(playerId);
-    if (player.rangeInfinite) return 99;
+    if (player.rangeInfinite || bleachUnlimitedRange(player)) return 99;
     let range = 1 + (player.equipment.weapon?.rangeBonus || 0) + (player.turnFlags.rangeBonus || 0);
-    if (["ichigo"].includes(player.characterId)) range += 1;
     if (player.characterId === "mikasa" && player.equipment.weapon) range += 1;
     if (player.characterId === "zoro" && player.equipment.weapon) range += 1;
     if (player.characterId === "sanji" && !player.equipment.weapon) range += 1;
@@ -1815,16 +2527,16 @@ class GameEngine {
 
   getCardTargets(playerId, card) {
     const player = this.player(playerId);
-    if (!player?.alive || !card || card.responseOnly) return [];
+    if (!player?.alive || !card || card.responseOnly || bleachCardBlocked(player, card)) return [];
     if (card.type === "equipment" || ["focus", "overdrive", "energy_auction", "delayed_cast", "echo_script", "dimensional_barrage", "rift_invasion"].includes(card.id)) return [playerId];
-    if (card.id === "adapt") return this.players.filter(target => target.alive && (target.id === playerId || this.distance(playerId, target.id) <= this.attackRange(playerId))).map(target => target.id);
+    if (card.id === "adapt") return this.players.filter(target => target.alive && !bleachCardBlocked(player, card, target.id) && (target.id === playerId || this.distance(playerId, target.id) <= this.attackRange(playerId) + bleachRangeBonus(player, card))).map(target => target.id);
     if (card.id === "heal") {
       const targets = player.hp < player.maxHp ? [playerId] : [];
       if (player.characterId === "chopper") targets.push(...this.players.filter(p => p.alive && p.id !== playerId && (this.mode.id === "classic8" || this.isAlly(playerId, p.id)) && p.hp < p.maxHp && this.distance(playerId, p.id) <= 1).map(p => p.id));
       return targets;
     }
     if (card.id === "attack") return this.players.filter(p => p.alive && p.id !== playerId && (
-      this.distance(playerId, p.id) <= this.attackRange(playerId)
+      this.distance(playerId, p.id) <= this.attackRange(playerId) + bleachRangeBonus(player, card)
       || (player.characterId === "giyu" && player.breathReady && this.distance(playerId, p.id) <= this.attackRange(playerId) + 1)
       || (player.characterId === "zenitsu" && player.breathReady && (this.mode.id === "classic8" || !this.isAlly(playerId, p.id)))
       || (card._mitsuriGift?.recipientId === playerId && this.distance(playerId, p.id) <= this.attackRange(playerId) + 1)
@@ -1853,6 +2565,7 @@ class GameEngine {
     if (!player?.alive || !signature) return [];
     if (isOnePieceCharacter(player)) return getOnePieceSignatureTargets(this, playerId, signature);
     if (isDemonSlayerCharacter(player)) return getDemonSlayerSignatureTargets(this, playerId, signature);
+    if (isBleachCharacter(player)) return getBleachSignatureTargets(this, playerId);
     if (signature.effect === "colossal" && player.hp <= 1) return [];
     if (signature.effect === "checkmate") {
       const targetId = player.chessTargetId;
@@ -1877,11 +2590,16 @@ class GameEngine {
     return candidates.filter(p => (this.mode.id === "classic8" || !this.isAlly(playerId, p.id)) && this.distance(playerId, p.id) <= Math.max(2, this.attackRange(playerId))).map(p => p.id);
   }
 
+  activeSkillOf(playerId) {
+    return getBleachActive(this, playerId) || activeSkills[this.player(playerId)?.characterId];
+  }
+
   getActiveSkillTargets(playerId) {
-    const player = this.player(playerId), skill = activeSkills[player?.characterId];
+    const player = this.player(playerId), skill = this.activeSkillOf(playerId);
     if (!player?.alive || !skill || player.turnFlags.activeUsed) return [];
     if (isOnePieceCharacter(player)) return getOnePieceActiveTargets(this, playerId, skill);
     if (isDemonSlayerCharacter(player)) return getDemonSlayerActiveTargets(this, playerId, skill);
+    if (isBleachCharacter(player)) return getBleachActiveTargets(this, playerId);
     if (skill.cost && player.energy < skill.cost) return [];
     if (["totalConcentration", "odmGear", "tacticalGift"].includes(skill.effect) && !player.hand.length) return [];
     if (skill.effect === "shadowClone" && (this.getSpecialCards(playerId, "clone").length || !player.hand.some(card => card.type === "basic" && !card.responseOnly))) return [];
@@ -1918,13 +2636,14 @@ class GameEngine {
   }
 
   useActiveSkill(playerId, targetId) {
-    const player = this.player(playerId), skill = activeSkills[player?.characterId];
+    const player = this.player(playerId), skill = this.activeSkillOf(playerId);
     if (!this.canAct(playerId)) return { ok: false, reason: "现在不能发动技能" };
     if (!skill || player.turnFlags.activeUsed) return { ok: false, reason: "主动技本回合已经使用" };
     if (!this.getActiveSkillTargets(playerId).includes(targetId)) return { ok: false, reason: "消耗不足或目标不合法" };
     this.telemetry.activeSkillUses += 1;
     if (isOnePieceCharacter(player)) return useOnePieceActive(this, playerId, targetId, skill);
     if (isDemonSlayerCharacter(player)) return useDemonSlayerActive(this, playerId, targetId, skill);
+    if (isBleachCharacter(player)) return useBleachActive(this, playerId, targetId);
     if (skill.cost) player.energy -= skill.cost;
     player.turnFlags.activeUsed = true;
     this.log("signature", `${this.nameOf(player)}发动主动技「${skill.name}」`);
@@ -1982,8 +2701,6 @@ class GameEngine {
           }
         });
       }
-      case "getsuga": return this.beginAttack({ sourceId: playerId, targetId, damage: 1, requiredGuards: 1, origin: "active" });
-      case "firstDance": this.player(targetId).frozenDraw = Math.max(1, this.player(targetId).frozenDraw); break;
       case "totalConcentration": return this.requestDiscard(playerId, 1, { reason: "全集中呼吸：请选择1张手牌弃置", shouldLog: false, onComplete: () => { this.draw(playerId, 2); player.turnFlags.rangeBonus = (player.turnFlags.rangeBonus || 0) + 1; } });
       case "poisonCoat": player.turnFlags.nextAttackPoison = true; break;
       case "sixEyes": this.draw(playerId, 2); return this.requestDiscard(playerId, 1, { reason: "六眼：摸牌后请选择1张手牌弃置", shouldLog: false });
@@ -2346,7 +3063,7 @@ class GameEngine {
   resolveAdapt(playerId, physicalCard, targetId, options = {}) {
     const player = this.player(playerId);
     const forms = [];
-    if (targetId !== playerId && this.distance(playerId, targetId) <= this.attackRange(playerId) && (options.freeUse || player.attacksUsed < player.attackLimit)) forms.push({ value: "attack", label: `化为突击 → ${this.nameOf(targetId)}` });
+    if (targetId !== playerId && !bleachCardBlocked(player, physicalCard, targetId) && this.distance(playerId, targetId) <= this.attackRange(playerId) + bleachRangeBonus(player, physicalCard) && (options.freeUse || player.attacksUsed < player.attackLimit)) forms.push({ value: "attack", label: `化为突击 → ${this.nameOf(targetId)}` });
     if (targetId === playerId && player.hp < player.maxHp) forms.push({ value: "heal", label: "化为恢复" });
     if (targetId === playerId) forms.push({ value: "focus", label: "化为蓄能" });
     if (targetId === playerId && !player.turnFlags.overdriveUsed) forms.push({ value: "overdrive", label: "化为超载" });
@@ -2981,7 +3698,11 @@ class GameEngine {
       this.log("event", this.nameOf(source) + "发动“援护反击”，本次攻击无视距离" + (origin === "attack" ? "并额外需要1张防御" : "且不可介入"));
     }
     if (source.characterId === "jinbe" && origin === "attack" && (source.shield > 0 || jinbePiercing)) {
-      if (!jinbePiercing) { source.shield -= 1; jinbePiercing = true; }
+      if (!jinbePiercing) {
+        source.shield -= 1;
+        this.emitOnePieceEvent({ type: "shieldSpent", sourceId, targetId: sourceId, amount: 1 });
+        jinbePiercing = true;
+      }
       source.turnFlags.ignoreArmorTarget = targetId;
       this.log("event", this.nameOf(source) + "以护盾施展“鱼人空手道”，本次突击无视防具");
     }
@@ -3137,12 +3858,12 @@ class GameEngine {
     return { ok: true, pending: Boolean(this.pendingChoice || this.pendingResponse || this.pendingDiscard) };
   }
 
-  continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete = null, skipAbsoluteDefense = false, aidResolved = false }) {
+  continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete = null, skipAbsoluteDefense = false, aidResolved = false, bleachResolved = false, bleachPetalGuard = 0 }) {
     const source = this.player(sourceId), target = this.player(targetId);
     if (!source?.alive || !target?.alive) return { ok: false, reason: "目标已经退场" };
     const card = this.activeCardContext?.sourceId === sourceId ? this.activeCardContext.card : null;
     const ordinaryAttack = origin === "attack" && card?.id === "attack";
-    if (!aidResolved) {
+    if (!aidResolved && !bleachResolved && !skipAbsoluteDefense) {
       const targetEvent = { type: "attackTargeted", sourceId, targetId, origin, ordinaryAttack, cancelled: false };
       this.emitOnePieceEvent(targetEvent);
       if (targetEvent.cancelled) {
@@ -3172,8 +3893,23 @@ class GameEngine {
       }
       return useShield();
     }
+    if (!bleachResolved && ordinaryAttack) {
+      const payload = { sourceId, targetId, damage, requiredGuards: requiredGuards + Number(sourceId === this.currentPlayerId && Boolean(source.turnFlags.landlordPress)), origin, alwaysPoison, onComplete, ordinaryAttack };
+      const result = offerBleachAttack(this, payload, next => this.continueAttack({
+        ...next,
+        requiredGuards: next.requiredGuards - (payload.requiredGuards - requiredGuards),
+        skipAbsoluteDefense: true,
+        bleachResolved: true
+      }));
+      if (result !== null) return result;
+    }
+    if (ordinaryAttack && sourceId === this.currentPlayerId && source.turnFlags.landlordPress) {
+      source.turnFlags.landlordPress = false;
+      requiredGuards += 1;
+      this.log("event", `${this.nameOf(source)}的攻势令本次突击额外需要1张防御`);
+    }
     const aidOwner = this.player(target.nezukoAid?.ownerId);
-    if (ordinaryAttack && !aidResolved && aidOwner?.alive && aidOwner.id !== sourceId && this.guardResources(targetId) === requiredGuards - 1) {
+    if (ordinaryAttack && !aidResolved && aidOwner?.alive && aidOwner.id !== sourceId && this.guardResources(targetId) + bleachPetalGuard === requiredGuards - 1) {
       const basicCards = aidOwner.hand.filter(item => item.type === "basic").map(item => item.uid);
       if (basicCards.length) return this.requestChoice(aidOwner.id, {
         title: "护人本能",
@@ -3181,7 +3917,7 @@ class GameEngine {
         options: [{ value: "use", label: "弃牌援护" }, { value: "pass", label: "暂不援护" }],
         aiChoice: "use",
         onResolve: choice => {
-          const resume = () => this.continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete, skipAbsoluteDefense: true, aidResolved: true });
+          const resume = () => this.continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete, skipAbsoluteDefense: true, aidResolved: true, bleachResolved: true, bleachPetalGuard });
           if (choice !== "use") return resume();
           this.requestDiscard(aidOwner.id, 1, {
             reason: "护人本能：弃置1张基础牌",
@@ -3199,13 +3935,14 @@ class GameEngine {
       });
     }
     const resources = this.guardResources(targetId, ordinaryAttack);
-    if (requiredGuards > 0 && resources >= requiredGuards) {
-      if (target.human) {
-        this.pendingResponse = { type: "guard", sourceId, targetId, damage, required: requiredGuards, origin, alwaysPoison, onComplete };
+    if (requiredGuards > 0 && resources + bleachPetalGuard >= requiredGuards) {
+      const personalGuards = Math.max(0, requiredGuards - bleachPetalGuard);
+      if (target.human && personalGuards > 0) {
+        this.pendingResponse = { type: "guard", sourceId, targetId, damage, required: personalGuards, ...(bleachPetalGuard ? { bleachPetalGuard } : {}), origin, alwaysPoison, onComplete };
         return { ok: true, pending: true };
       }
-      const paidGuards = this.spendGuards(targetId, requiredGuards, origin === "attack" && this.activeCardContext?.sourceId === sourceId && this.activeCardContext?.card?.id === "attack");
-      this.log("event", `${this.nameOf(target)}打出${requiredGuards}张【防御】`);
+      const paidGuards = this.spendGuards(targetId, personalGuards, ordinaryAttack) + bleachPetalGuard;
+      this.log("event", personalGuards ? `${this.nameOf(target)}打出${personalGuards}张【防御】` : `${this.nameOf(target)}受到花瓣护阵保护`);
       this.emitOnePieceEvent({ type: "attackFullyDefended", sourceId, targetId, origin, cardUid: this.activeCardContext?.card?.uid || null, ordinaryAttack: origin === "attack" && this.activeCardContext?.sourceId === sourceId && this.activeCardContext?.card?.id === "attack", requiredGuards, paidGuards });
       return this.afterDefended(sourceId, targetId, origin, alwaysPoison, onComplete);
     }
@@ -3341,9 +4078,10 @@ class GameEngine {
     if (response.type === "guard") {
       const ordinaryAttack = response.origin === "attack" && this.activeCardContext?.sourceId === response.sourceId && this.activeCardContext?.card?.id === "attack";
       if (useCard && this.guardResources(response.targetId, ordinaryAttack) >= response.required) {
-        const paidGuards = this.spendGuards(response.targetId, response.required, ordinaryAttack);
+        const aid = response.bleachPetalGuard || 0;
+        const paidGuards = this.spendGuards(response.targetId, response.required, ordinaryAttack) + aid;
         this.log("event", `${this.nameOf(response.targetId)}成功防御`);
-        this.emitOnePieceEvent({ type: "attackFullyDefended", sourceId: response.sourceId, targetId: response.targetId, origin: response.origin, cardUid: this.activeCardContext?.card?.uid || null, ordinaryAttack: response.origin === "attack" && this.activeCardContext?.sourceId === response.sourceId && this.activeCardContext?.card?.id === "attack", requiredGuards: response.required, paidGuards });
+        this.emitOnePieceEvent({ type: "attackFullyDefended", sourceId: response.sourceId, targetId: response.targetId, origin: response.origin, cardUid: this.activeCardContext?.card?.uid || null, ordinaryAttack, requiredGuards: response.required + aid, paidGuards });
         this.afterDefended(response.sourceId, response.targetId, response.origin, response.alwaysPoison, response.onComplete);
       } else {
         const target = this.player(response.targetId);
@@ -3375,7 +4113,6 @@ class GameEngine {
     if (source?.turnFlags.ignoreArmorTarget === targetId) source.turnFlags.ignoreArmorTarget = null;
     if (source?.turnFlags.goemonIgnoreArmorTarget === targetId) source.turnFlags.goemonIgnoreArmorTarget = null;
     if (source?.characterId === "zoro") source.turnFlags.zoroDreamAttack = false;
-    if (source?.characterId === "ichigo" && !source.turnFlags.resolve) { source.turnFlags.resolve = true; this.draw(sourceId, 1); }
     if (source?.characterId === "sasuke" && source.turnFlags.pursuitTarget === targetId) {
       source.turnFlags.pursuitTarget = null;
       this.draw(sourceId, 1);
@@ -3505,6 +4242,7 @@ class GameEngine {
       const absorbed = Math.min(target.shield, amount);
       target.shield -= absorbed;
       amount -= absorbed;
+      if (absorbed > 0) this.emitOnePieceEvent({ type: "shieldAbsorbed", sourceId, targetId, amount: absorbed });
       this.log("event", `${this.nameOf(target)}的护盾抵消了${absorbed}点伤害`);
     }
     if (amount > 0 && this.consumeByakugo(targetId, "basic", `令${this.nameOf(target)}受到的伤害-1`)) amount = Math.max(0, amount - 1);
@@ -3535,6 +4273,13 @@ class GameEngine {
   }
 
   applyDamage(sourceId, targetId, amount, origin, onComplete) {
+    const ordinaryAttack = origin === "attack" && this.activeCardContext?.sourceId === sourceId && this.activeCardContext?.card?.id === "attack";
+    const finish = remaining => this.commitDamage(sourceId, targetId, reduceBleachHpLoss(this, { targetId, amount: remaining }), origin, onComplete);
+    const protection = offerBleachDamage(this, { sourceId, targetId, amount, origin, ordinaryAttack }, finish);
+    return protection === null ? finish(amount) : protection;
+  }
+
+  commitDamage(sourceId, targetId, amount, origin, onComplete) {
     const source = this.player(sourceId), target = this.player(targetId);
     if (amount <= 0) { if (onComplete) onComplete(); return; }
     target.hp -= amount;
@@ -3552,7 +4297,6 @@ class GameEngine {
     const causalPlots = source ? this.plotsTargeting(sourceId, "causalMark") : [];
     for (const causal of causalPlots) { this.removePlot(causal); this.draw(causal.ownerId, 2); this.gainEnergy(causal.ownerId, 1); }
 
-    if (source?.characterId === "rukia" && origin === "attack") target.frozenDraw = 1;
     if (source?.characterId === "yuji" && origin === "attack" && !source.turnFlags.divergent) {
       source.turnFlags.divergent = true;
       if (target.hp > 0 && target.hand.length) return this.requestDiscard(targetId, 1, { reason: "受到径庭拳命中：请选择1张手牌弃置", shouldLog: false, onComplete: () => this.finishDamageResolution(sourceId, targetId, onComplete, origin) });
@@ -3687,6 +4431,9 @@ class GameEngine {
       const azure = alive.some(player => player.roleId === "azure"), crimson = alive.some(player => player.roleId === "crimson");
       if (!azure) this.winner = { camp: "crimson", label: "绯队获胜" };
       if (!crimson) this.winner = { camp: "azure", label: "苍队获胜" };
+    } else if (this.landlord) {
+      if (!alive.some(player => player.roleId === "landlord")) this.winner = { camp: "coalition", label: "联军获胜" };
+      else if (!alive.some(player => player.roleId === "coalition")) this.winner = { camp: "landlord", label: "地主获胜" };
     } else {
       const lord = this.players.find(player => player.roleId === "lord");
       if (!lord.alive) {
@@ -3711,7 +4458,7 @@ class GameEngine {
 
   revealRole(playerId) {
     const player = this.player(playerId);
-    if (!this.canAct(playerId) || player.revealed || player.roleId === "lord" || this.mode.id === "ranked2v2") return { ok: false, reason: "无法显露身份" };
+    if (this.mode.id !== "classic8" || !this.canAct(playerId) || player.revealed || player.roleId === "lord") return { ok: false, reason: "无法显露身份" };
     player.revealed = true;
     this.log("event", `${this.nameOf(player)}主动显露身份：${this.roleOf(player).name}`);
     if (player.roleId === "loyal") {
@@ -3722,6 +4469,57 @@ class GameEngine {
       this.draw(playerId, 1); this.gainEnergy(playerId, 2); player.rangeInfinite = true;
     } else if (player.roleId === "lone") { this.draw(playerId, 2); this.gainShield(playerId, 1); }
     return { ok: true };
+  }
+
+  landlordAttackTargets(player) {
+    if (player.skipOffense || player.attacksUsed >= player.attackLimit) return [];
+    const targets = player.hand.filter(card => card.id === "attack").flatMap(card => this.getCardTargets(player.id, card));
+    return [...new Set(targets)];
+  }
+
+  getLandlordStances(playerId) {
+    const player = this.player(playerId);
+    if (!this.landlord || player?.roleId !== "landlord" || !this.canAct(playerId)
+      || player.energy < 1 || player.turnFlags.landlordStanceUsed) return [];
+    const stances = [];
+    if (this.landlordAttackTargets(player).length) stances.push("attack");
+    if (player.shield < MAX_SHIELD) stances.push("defend");
+    return stances;
+  }
+
+  useLandlordStance(playerId) {
+    const player = this.player(playerId);
+    const stances = this.getLandlordStances(playerId);
+    if (!stances.length) return { ok: false, reason: "当前无法发动攻守切换" };
+    let aiChoice = null;
+    if (!player.human) {
+      if (stances.includes("attack") && this.landlordAttackTargets(player).some(id => {
+        const target = this.player(id);
+        return target.hp <= 2 && target.hand.length > 0;
+      })) aiChoice = "attack";
+      else if (stances.includes("defend") && this.players.some(enemy => enemy.alive && enemy.id !== playerId
+        && enemy.hand.length > 0 && this.getCardTargets(enemy.id, cardDefinitions.attack).includes(playerId))) aiChoice = "defend";
+      if (!aiChoice) return { ok: false, reason: "暂时保留能量" };
+    }
+    return this.requestChoice(playerId, {
+      title: "攻守切换",
+      text: "选定架势后消耗1点能量，本回合限一次。",
+      options: [
+        ...stances.map(value => value === "attack"
+          ? { value, label: "进攻 · 下次普通突击需要额外1张防御" }
+          : { value, label: "防守 · 获得1点护盾" }),
+        { value: "pass", label: "暂不发动" }
+      ],
+      aiChoice,
+      onResolve: value => {
+        if (value === "pass") return;
+        player.energy -= 1;
+        player.turnFlags.landlordStanceUsed = true;
+        if (value === "attack") player.turnFlags.landlordPress = true;
+        else this.gainShield(playerId, 1);
+        this.log("event", `${this.nameOf(player)}发动攻守切换，进入${value === "attack" ? "攻势" : "守势"}`);
+      }
+    });
   }
 
   signatureCost(playerId) {
@@ -3742,6 +4540,7 @@ class GameEngine {
     this.log("signature", `${this.nameOf(player)}释放招牌技「${sig.name}」！`);
     if (isOnePieceCharacter(player)) return useOnePieceSignature(this, playerId, targetId, sig);
     if (isDemonSlayerCharacter(player)) return useDemonSlayerSignature(this, playerId, targetId, sig);
+    if (isBleachCharacter(player)) return useBleachSignature(this, playerId, targetId);
     switch (sig.effect) {
       case "doubleGuard": return this.beginAttack({ sourceId: playerId, targetId, damage: 2, requiredGuards: 2, origin: "signature" });
       case "rasenshuriken": {
@@ -3784,8 +4583,6 @@ class GameEngine {
       case "discardOrDamage": return this.forceDiscardOrDamage(playerId, targetId, 2, 1);
       case "gearFive": player.hp = clamp(player.hp + 1, 0, player.maxHp); this.draw(playerId, 2); player.attackLimit += 1; return { ok: true };
       case "miracleCure": { const target = this.player(targetId); target.hp = clamp(target.hp + 1, 0, target.maxHp); this.draw(targetId, 2); return { ok: true }; }
-      case "bankai": player.rangeInfinite = true; player.attackLimit += 1; this.drawSpecific(playerId, "attack"); return { ok: true };
-      case "freeze": this.player(targetId).skipOffense = true; return { ok: true };
       case "powerAttack": return this.beginAttack({ sourceId: playerId, targetId, damage: 2, requiredGuards: 1, origin: "signature" });
       case "venomStrike": return this.beginAttack({ sourceId: playerId, targetId, damage: 1, requiredGuards: 1, origin: "venomStrike", alwaysPoison: true });
       case "hollowPurple": { const target = this.player(targetId); if (target.hand.length >= 2) return this.requestDiscard(targetId, 2, { reason: "虚式·茈：请选择2张手牌弃置" }); else { this.dealDamage(playerId, targetId, 1, "signature"); for (const slot of Object.keys(target.equipment)) if (target.equipment[slot]) { this.discard.push(target.equipment[slot]); target.equipment[slot] = null; } this.refreshEnergyCap(target); } return { ok: true }; }
@@ -4130,6 +4927,14 @@ class GameEngine {
       if (targets.length) { const result = this.useSignature(playerId, this.aiChooseTarget(playerId, targets, "attack")); if (result.ok !== false) return { acted: true }; }
     }
     const demonSlayer = isDemonSlayerCharacter(player);
+    const bleach = isBleachCharacter(player);
+    if (bleach) {
+      const best = (targets, signature) => targets.map(id => ({ id, score: scoreBleachTarget(this, playerId, id, signature) })).filter(item => Number.isFinite(item.score)).sort((a, b) => b.score - a.score)[0];
+      const signature = player.energy >= this.signatureCost(playerId) && player.signatureLocked <= 0 && best(this.getSignatureTargets(playerId), true);
+      if (signature && this.useSignature(playerId, signature.id).ok !== false) return { acted: true };
+      const active = best(this.getActiveSkillTargets(playerId), false);
+      if (active && this.useActiveSkill(playerId, active.id).ok !== false) return { acted: true };
+    }
     if (demonSlayer) {
       const skill = activeSkills[player.characterId];
       const active = this.getActiveSkillTargets(playerId).map(id => ({ id, score: scoreDemonSlayerActive(this, playerId, id, skill) })).filter(item => item.score > 0).sort((a, b) => b.score - a.score)[0];
@@ -4150,7 +4955,7 @@ class GameEngine {
       }
     }
     const frankyDuel = player.characterId === "franky" && this.players.filter(item => item.alive).length === 2;
-    const activeTargets = demonSlayer ? [] : this.getActiveSkillTargets(playerId).filter(id => this.aiActiveUseful(player, activeSkills[player.characterId], id));
+    const activeTargets = demonSlayer || bleach ? [] : this.getActiveSkillTargets(playerId).filter(id => this.aiActiveUseful(player, activeSkills[player.characterId], id));
     const activeSkill = activeSkills[player.characterId];
     const chopperPriority = player.characterId === "chopper" && activeSkill?.effect === "medicine" && activeTargets.some(id => { const target = this.player(id); return target && (target.hp <= 2 || target.poison >= 2 || target.energyLocked); });
     if (activeTargets.length && !player.turnFlags.activeUsed && (chopperPriority || ["medicine","allBlueKitchen","oceanGuard","copyNinjutsu"].includes(activeSkill?.effect) || this.random() < .55)) {
@@ -4165,11 +4970,12 @@ class GameEngine {
     const sig = this.characterOf(player).signature;
     const usefulSignature = player.characterId !== "orochimaru" || player.hand.some(card => card._curseSpoil === playerId && this.aiImmortalityValue(player,card) > 0);
     const frankyReady = !frankyDuel || !player.equipment.weapon || !player.equipment.armor || player.shield < 2 || this.discard.some(card => ["weapon", "armor"].includes(card.slot) && this.aiEquipmentGain(player, card) > 0);
-    if (!demonSlayer && usefulSignature && frankyReady && player.energy >= this.signatureCost(playerId) && player.signatureLocked <= 0) {
+    if (!demonSlayer && !bleach && usefulSignature && frankyReady && player.energy >= this.signatureCost(playerId) && player.signatureLocked <= 0) {
       const targets = this.getSignatureTargets(playerId);
       const choices = sig.target === "enemy" ? this.getAITargets(playerId, targets) : sig.target === "ally" ? targets.filter(id => this.aiIsAlly(playerId, id)) : targets;
       if (choices.length) { const purpose = sig.target === "enemy" ? "attack" : (sig.target === "ally" ? "support" : "generic"); const result = this.useSignature(playerId, this.aiChooseTarget(playerId, choices, purpose)); if (result.ok !== false) return { acted: true }; }
     }
+    if (player.roleId === "landlord" && this.useLandlordStance(playerId).ok) return { acted: true };
     const heal = player.hand.find(card => card.id === "heal");
     if (heal) {
       const targets = this.getCardTargets(playerId,heal).filter(id => this.aiIsAlly(playerId,id));
@@ -4180,7 +4986,7 @@ class GameEngine {
     const focus = player.hand.find(card => card.id === "focus" && player.energy < player.maxEnergy);
     if (focus) { this.playCard(playerId, focus.uid, playerId); return { acted: true }; }
     if (player.skipOffense) return { acted: false };
-    const massDamage = player.hand.find(card => ["dimensional_barrage", "rift_invasion"].includes(card.id));
+    const massDamage = player.hand.find(card => ["dimensional_barrage", "rift_invasion"].includes(card.id) && !bleachCardBlocked(player, card));
     if (massDamage && !player.skipOffense) {
       const others = this.players.filter(target => target.alive && target.id !== playerId);
       const enemies = others.filter(target => !this.aiIsAlly(playerId, target.id));
@@ -4238,7 +5044,12 @@ class GameEngine {
       const attack = player.hand.find(card => card.id === "attack");
       if (attack && player.attacksUsed < player.attackLimit) {
         const targets = this.getAITargets(playerId, this.getCardTargets(playerId, attack));
-        if (targets.length) { this.playCard(playerId, attack.uid, this.aiChooseTarget(playerId, targets, "attack")); return { acted: true }; }
+        if (targets.length) {
+          const boosted = player.characterId === "kenpachi" && (player.bleach?.form || player.bleach?.eyepatch);
+          const priority = boosted ? targets.map(id => ({ id, score: scoreBleachAttack(this, playerId, id) })).filter(item => Number.isFinite(item.score)).sort((a, b) => b.score - a.score)[0] : null;
+          this.playCard(playerId, attack.uid, priority?.id || this.aiChooseTarget(playerId, targets, "attack"));
+          return { acted: true };
+        }
       }
       const adapt = player.hand.find(card => card.id === "adapt");
       if (adapt && player.attacksUsed < player.attackLimit) {
@@ -4267,6 +5078,7 @@ const $ = selector => document.querySelector(selector);
 const lobby = $("#lobby"), game = $("#game");
 const modeList = $("#modeList"), characterList = $("#characterList"), seriesFilters = $("#seriesFilters");
 const characterPreview = $("#characterPreview");
+const landlordDialog = $("#landlordDialog");
 const rulesDialog = $("#rulesDialog"), cardCodexDialog = $("#cardCodexDialog"), playerDetailDialog = $("#playerDetailDialog"), cardDetailDialog = $("#cardDetailDialog"), responseDialog = $("#responseDialog"), discardDialog = $("#discardDialog"), choiceDialog = $("#choiceDialog"), resultDialog = $("#resultDialog");
 
 let selectedMode = "classic8";
@@ -4279,6 +5091,7 @@ let selectingActive = false;
 let aiTimer = null;
 let toastTimer = null;
 let lastMode = null;
+let landlordAuction = null;
 let codexFilter = "all";
 let selectedCodexCard = "attack";
 let discardSelection = new Set();
@@ -4287,6 +5100,7 @@ let inspectedPlayerId = null;
 let inspectedCardUid = null;
 let identityPredictions = new Map();
 let previousHp = new Map();
+let openBattlePanel = null;
 
 const cardTypeLabels = { basic: "基础牌", strategy: "策略牌", equipment: "装备牌" };
 const cardColorMap = { red: "#ff667f", blue: "#6ecdf2", green: "#65dda3", gold: "#f5c66a", violet: "#9d7df2", cyan: "#6be1ea", orange: "#f29a5b" };
@@ -4339,8 +5153,12 @@ function cardTags(card) {
   return tags;
 }
 
-function characterSkillEntries(character) {
-  const active = activeSkills[character.id];
+function bleachFormBadge(player) {
+  const form = getBleachForm(engine, player.id);
+  return form ? `<span class="bleach-form-badge">${form}</span>` : "";
+}
+
+function characterSkillEntries(character, active = activeSkills[character.id]) {
   return [
     { name: active.name, kind: "主动技", meta: `${active.costText} · ${targetLabels[active.target] || "指定目标"}`, text: active.text, icon: "动", active: true },
     ...character.skills.map(skill => ({ name: skill.name, kind: "角色特性", meta: "持续生效", text: skill.text, icon: "常" })),
@@ -4366,6 +5184,7 @@ function renderLobby() {
       <span class="role-chip">${character.role}</span>${character.pack ? `<span class="pack-chip">${character.pack}</span>` : ""}<span class="choice-avatar" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘"></span>
       <h4>${character.name}</h4><p>${character.series}</p><small>体力 ${character.hp} · 手牌 ${character.handLimit}</small>
     </button>`).join("");
+  $("#startButton").firstChild.textContent = selectedMode === "landlord1v2" ? "开始叫分 " : "进入对局 ";
   renderCharacterPreview(selectedCharacter);
 }
 
@@ -4393,14 +5212,21 @@ function renderCharacterPreview(characterId) {
 
 function renderCardCodex() {
   const standard = deckProfiles.standard144, compact = deckProfiles.compact80;
+  $("#codexDeckSummary").textContent = `${activeCardDefinitions.length}种卡牌 · 标准144张 / 精简80张`;
   const filters = [
-    ["all", "全部", Object.keys(cardDefinitions).length],
-    ["basic", "基础牌", Object.values(cardDefinitions).filter(card => card.type === "basic").length],
-    ["strategy", "策略牌", Object.values(cardDefinitions).filter(card => card.type === "strategy").length],
-    ["equipment", "装备牌", Object.values(cardDefinitions).filter(card => card.type === "equipment").length]
+    ["all", "全部", activeCardDefinitions.length],
+    ["basic", "基础牌", activeCardDefinitions.filter(card => card.type === "basic").length],
+    ["strategy", "策略牌", activeCardDefinitions.filter(card => card.type === "strategy").length],
+    ["equipment", "装备牌", activeCardDefinitions.filter(card => card.type === "equipment").length]
   ];
+  const countLine = recipe => filters.slice(1).map(([type, label]) => {
+    const count = activeCardDefinitions.filter(card => card.type === type)
+      .reduce((total, card) => total + (recipe[card.id] || 0), 0);
+    return `${label}${count}`;
+  }).join("、");
+  $("#deckRulesCopy").textContent = `军八使用144张标准牌堆（${countLine(standard)}），2V2使用80张精简牌堆（${countLine(compact)}）。两套共用${activeCardDefinitions.length}种牌。`;
   $("#codexFilters").innerHTML = filters.map(([id, label, count]) => `<button data-codex-filter="${id}" class="${codexFilter === id ? "selected" : ""}" aria-pressed="${codexFilter === id}">${label}<span>${count}</span></button>`).join("");
-  const cards = Object.values(cardDefinitions).filter(card => codexFilter === "all" || card.type === codexFilter);
+  const cards = activeCardDefinitions.filter(card => codexFilter === "all" || card.type === codexFilter);
   if (!cards.some(card => card.id === selectedCodexCard)) selectedCodexCard = cards[0]?.id;
   $("#codexGrid").innerHTML = cards.map(card => `<button class="codex-card ${selectedCodexCard === card.id ? "selected" : ""}" data-codex-card="${card.id}" style="--card:${cardColorMap[card.color] || "#aaa"}" aria-pressed="${selectedCodexCard === card.id}">
     ${artMarkup(card, "codex-art", `${card.name}卡面`)}
@@ -4465,9 +5291,60 @@ $("#codexGrid").addEventListener("click", event => {
 });
 
 function startGame() {
+  if (selectedMode === "landlord1v2") {
+    const random = createSeededRandom(createRandomSeed());
+    landlordAuction = { ...createLandlordAuction(selectedCharacter, random), random, battleSeed: createRandomSeed() };
+    landlordDialog.showModal();
+    advanceLandlordAuction();
+    return;
+  }
+  launchMatch({ modeId: selectedMode, humanCharacterId: selectedCharacter });
+}
+
+function advanceLandlordAuction() {
+  const auction = landlordAuction;
+  while (!auction.result && auction.currentSeat !== 0) {
+    submitLandlordBid(auction, chooseLandlordAiBid(auction, auction.random));
+  }
+  const result = auction.result;
+  const order = Array.from({ length: 3 }, (_, i) => (auction.startSeat + i) % 3);
+  $("#landlordAuctionSeats").innerHTML = order.map(seat => {
+    const character = getCharacter(auction.characterIds[seat]);
+    const action = auction.bidLog.find(entry => entry.seat === seat);
+    const isLandlord = result?.landlordSeat === seat;
+    const status = action ? (action.bid ? `叫${action.bid}分` : "过牌")
+      : result ? "未叫分" : auction.currentSeat === seat ? "轮到叫分" : "等待叫分";
+    return `<li class="landlord-auction-seat${isLandlord ? " landlord-winner" : ""}${auction.currentSeat === seat ? " bidding" : ""}" data-auction-seat="${seat}">
+      <img src="${portraitPath(character.id)}" alt="" draggable="false">
+      <div><span>${seat === 0 ? "你" : `${seat + 1}号位 · AI`}</span><strong>${character.name}</strong>
+      <small>${character.role} · 体力 ${character.hp}</small><b>${status}${result ? (isLandlord ? " · 地主" : " · 联军") : ""}</b></div>
+    </li>`;
+  }).join("");
+  $("#landlordAuctionSummary").textContent = result
+    ? `${auction.highBid ? "" : "全员过牌。"}${getCharacter(result.characterIds[result.landlordSeat]).name}以${result.bid}分成为地主 · 起手多拿${landlordStartingBonus(result.bid)}张`
+    : auction.highBid ? `当前最高 ${auction.highBid} 分，请过牌或加价。` : "轮到你叫分。叫高分更容易抢到地主，额外起手牌也会减少。";
+  $("#landlordBidOptions").innerHTML = landlordBidOptions(auction).map(bid => `<button class="ghost-button" type="button" data-landlord-bid="${bid}">${bid ? `${bid}分 · 起手+${landlordStartingBonus(bid)}` : "过牌"}</button>`).join("");
+  $("#landlordAuctionStart").classList.toggle("hidden", !result);
+  (result ? $("#landlordAuctionStart") : $("#landlordBidOptions button"))?.focus({ preventScroll: true });
+}
+
+$("#landlordBidOptions").addEventListener("click", event => {
+  const button = event.target.closest("[data-landlord-bid]");
+  if (button && landlordAuction?.currentSeat === 0 && submitLandlordBid(landlordAuction, Number(button.dataset.landlordBid))) advanceLandlordAuction();
+});
+$("#landlordAuctionStart").addEventListener("click", () => {
+  const result = landlordAuction?.result;
+  if (result) launchMatch({ modeId: "landlord1v2", humanCharacterId: result.characterIds[0], landlord: result }, landlordAuction.battleSeed);
+});
+landlordDialog.addEventListener("close", () => {
+  if (!landlordDialog.open) landlordAuction = null;
+});
+
+function launchMatch(config, seed) {
   clearTimeout(aiTimer);
-  lastMode = { modeId: selectedMode, humanCharacterId: selectedCharacter };
-  engine = new GameEngine(lastMode).setup();
+  lastMode = config;
+  engine = new GameEngine({ ...config, random: seed === undefined ? Math.random : createSeededRandom(seed) }).setup();
+  if (landlordDialog.open) landlordDialog.close();
   previousHp = new Map(engine.players.map(player => [player.id, player.hp]));
   selectedCard = null;
   selectingSignature = false;
@@ -4481,7 +5358,7 @@ function startGame() {
   if (choiceDialog.open) choiceDialog.close();
   if (playerDetailDialog.open) playerDetailDialog.close();
   if (cardDetailDialog.open) cardDetailDialog.close();
-  toggleIntel(false);
+  setBattlePanel(null);
   lobby.classList.add("hidden");
   game.classList.remove("hidden");
   renderGame();
@@ -4504,7 +5381,7 @@ function returnLobby() {
   activeDiscardPromptId = null;
   inspectedPlayerId = null;
   identityPredictions = new Map();
-  toggleIntel(false);
+  setBattlePanel(null);
   game.classList.add("hidden");
   lobby.classList.remove("hidden");
 }
@@ -4516,6 +5393,7 @@ function continueFlow(delay = 520) {
   if (engine.pendingChoice) return showChoice();
   if (engine.pendingDiscard) return showDiscard();
   if (engine.pendingResponse) return showResponse();
+  if (openBattlePanel) return;
   if (engine.advancePastEliminatedCurrent()) {
     renderGame();
     return continueFlow(delay);
@@ -4525,6 +5403,7 @@ function continueFlow(delay = 520) {
 }
 
 function runAI() {
+  if (openBattlePanel) return;
   if (!engine || engine.winner || engine.pendingResponse || engine.pendingDiscard || engine.pendingChoice) return continueFlow();
   const current = engine.player(engine.currentPlayerId);
   if (!current || current.human) return;
@@ -4552,7 +5431,9 @@ function renderGame() {
   const damageEvents = [...damageByPlayer].map(([playerId, amount]) => ({ playerId, amount }));
   const human = engine.players.find(player => player.human);
   const current = engine.player(engine.currentPlayerId);
-  $("#modeName").textContent = `${engine.mode.name} · ${engine.mode.label}`;
+  $("#modeName").textContent = engine.landlord
+    ? `${engine.mode.name} · 你是${engine.roleOf(human).name}`
+    : `${engine.mode.name} · ${engine.mode.label}`;
   $("#roundTitle").textContent = `第 ${engine.round} 轮`;
   $("#phaseText").textContent = engine.winner ? "对局结束" : engine.pendingStrategySequence ? `${engine.pendingStrategySequence.cardName}结算中` : engine.pendingChoice ? "等待战术决策" : engine.pendingDiscard ? "你的弃牌阶段" : current?.human ? "你的出牌阶段" : `${engine.nameOf(current)}正在行动`;
   $("#turnOwner").textContent = current ? `${engine.nameOf(current)}的回合` : "等待对局";
@@ -4560,12 +5441,18 @@ function renderGame() {
   $("#turnMark").textContent = engine.characterOf(current)?.glyph || "界";
   $("#deckCount").textContent = engine.deck.length;
   $("#discardCount").textContent = engine.discard.length;
+  const quota = $("#landlordAttackQuota");
+  quota.classList.toggle("hidden", current?.roleId !== "landlord");
+  if (current?.roleId === "landlord") quota.textContent = `突击 ${current.attacksUsed}/${current.attackLimit}`;
 
   for (const player of engine.players) if (player.revealed || !player.alive) identityPredictions.delete(player.id);
   const targetIds = getActiveTargets();
   $("#opponents").dataset.players = engine.mode.playerCount;
   $("#opponents").innerHTML = engine.players.filter(player => !player.human).map(player => playerCardTemplate(player, targetIds.includes(player.id))).join("");
+  const handScroll = $(".hand")?.scrollLeft || 0;
   $("#playerArea").innerHTML = playerAreaTemplate(human);
+  if (engine.landlord) $(".self-summary h3").insertAdjacentHTML("afterend", `<small class="self-role-tag">${engine.roleOf(human).name}</small>`);
+  $(".hand").scrollLeft = handScroll;
   renderIntel(human);
   renderLog();
   bindDynamicEvents();
@@ -4622,7 +5509,7 @@ function playerCardTemplate(player, targetable = false) {
   const chessMarks = engine.players.filter(owner => owner.chessTargetId === player.id).length;
   const position = tableSeatPosition(engine.mode.playerCount, player.seat);
   return `<article class="player-card ${player.id === engine.currentPlayerId ? "current" : ""} ${targetable ? "targetable" : ""} ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""} ${!player.alive ? "dead" : ""}" data-player="${player.id}" style="--char:${character.color};--role-color:var(--${shownRole?.color || "muted"});--seat-x:${position.x}%;--seat-y:${position.y}%">
-    <span class="portrait" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘"></span>${demonStatusBadges(player)}<span class="seat">${player.seat + 1}</span><span class="identity-dot ${prediction ? "predicted" : ""}">${identityLabel}</span>${player.id === engine.currentPlayerId ? `<span class="turn-badge">行动中</span>` : ""}${targetable ? `<span class="target-badge">可选择</span>` : ""}
+    <span class="portrait" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘">${bleachFormBadge(player)}</span>${demonStatusBadges(player)}<span class="seat">${player.seat + 1}</span><span class="identity-dot ${prediction ? "predicted" : ""}">${identityLabel}</span>${player.id === engine.currentPlayerId ? `<span class="turn-badge">行动中</span>` : ""}${targetable ? `<span class="target-badge">可选择</span>` : ""}
     <h4>${character.name} ${dreamBadge(player, character)}</h4>
     <div class="stat-row"><span>♥ ${player.hp}/${player.maxHp}</span><span>牌 ${player.hand.length}</span></div>
     ${hpPips(player, "seat-hp")}
@@ -4659,16 +5546,17 @@ function playerAreaTemplate(player) {
   const plots = engine.getVisiblePlots(player.id, player.id);
   const plotTray = plots.length ? `<div class="self-plots">${plots.map(plot => `<span title="${plot.card.name} → ${engine.nameOf(plot.targetId)}"><i>${plot.card.icon}</i><b>${plot.card.name}</b></span>`).join("")}</div>` : "";
   const specialTray = player.specialCards.length || player.sealedCards.length ? `<div class="self-specials">${player.specialCards.map(item => item.kind === "lie" ? `<span class="lie" title="未知谎言 → ${engine.nameOf(item.targetId)}"><i>谎</i><b>未知谎言</b></span>` : `<span title="${item.kind === "clone" ? "影分身" : "百豪牌"} · ${item.card.name}"><i>${item.kind === "clone" ? "分" : "印"}</i><b>${item.card.name}</b></span>`).join("")}${player.sealedCards.map(item => `<span class="sealed" title="被月读封存：${item.card.name}"><i>封</i><b>${item.card.name}</b></span>`).join("")}</div>` : "";
-  return `<div class="self-summary ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""}" data-player="${player.id}" style="--char:${character.color}"><span class="mini-avatar" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘"></span><div><h3>${character.name} ${dreamBadge(player, character)}</h3><span class="self-demon-status">${demonStatusBadges(player)}</span><p>${character.series} · ${character.role}</p><span class="stat-row"><b>♥ ${player.hp}/${player.maxHp}</b><b>◆ ${player.energy}/${player.maxEnergy}</b><b>牌 ${player.hand.length}/${engine.handLimit(player.id)}</b></span>${hpPips(player, "self-hp")}</div><button type="button" class="self-detail-button" data-inspect-player="${player.id}" aria-label="查看自己的状态与技能">状态与技能</button></div><div class="self-equipment">${equipment}</div>${plotTray}${specialTray}<div class="hand">${hand || `<p style="color:var(--muted);font-size:11px">暂无手牌</p>`}</div>`;
+  return `<div class="self-summary ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""}" data-player="${player.id}" style="--char:${character.color}"><span class="mini-avatar" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘">${bleachFormBadge(player)}</span><div><h3>${character.name} ${dreamBadge(player, character)}</h3><span class="self-demon-status">${demonStatusBadges(player)}</span><p>${character.series} · ${character.role}</p><span class="stat-row"><b>♥ ${player.hp}/${player.maxHp}</b><b>◆ ${player.energy}/${player.maxEnergy}</b><b>牌 ${player.hand.length}/${engine.handLimit(player.id)}</b></span>${hpPips(player, "self-hp")}</div><button type="button" class="self-detail-button" data-inspect-player="${player.id}" aria-label="查看自己的状态与技能">状态与技能</button></div><div class="self-equipment">${equipment}</div>${plotTray}${specialTray}<div class="hand">${hand || `<p style="color:var(--muted);font-size:11px">暂无手牌</p>`}</div>`;
 }
 
 function playerStatusItems(player) {
-  const items = [];
+  const items = getBleachStatuses(engine, player.id);
   const add = (label, text, tone = "") => items.push({ label, text, tone });
   if (!player.alive) add("已退场", "该角色已离开战局", "danger");
   else if (player.id === engine.currentPlayerId) add("行动中", `本回合攻击 ${player.attacksUsed}/${player.attackLimit}`, "active");
   else add("存活", "等待自己的行动回合", "normal");
   if (player.shield > 0) add("护盾", `可抵消 ${player.shield} 点伤害`, "buff");
+  if (player.turnFlags.landlordPress) add("地主攻势", "本回合下一次普通突击额外需要1张防御", "buff");
   if (player.poison > 0) add("毒素", `${player.poison}层，回合结束失去体力`, "danger");
   if (player.frozenDraw > 0) add("冻结", `下回合少摸 ${player.frozenDraw} 张牌`, "danger");
   if (engine.riftCollapseActive) add("裂隙收束", "第40轮起回合结束失去1点体力（绕过护盾与减伤）", "danger");
@@ -4778,7 +5666,10 @@ function renderPlayerDetail(playerId) {
   const showRole = player.human || player.revealed || engine.mode.id === "ranked2v2" || !player.alive;
   const distance = player.alive && human?.alive ? engine.distance(human.id, player.id) : Infinity;
   const attackRange = player.alive ? engine.attackRange(player.id) : 0;
-  const skills = characterSkillEntries(character);
+  const skills = characterSkillEntries(character, engine.activeSkillOf(player.id));
+  if (player.roleId === "landlord") {
+    skills.push({ name: "攻守切换", icon: "势", kind: "地主专属", meta: "1 能量 · 每回合一次", text: landlordStanceText });
+  }
   const statuses = playerStatusItems(player);
   const equipmentSlots = [
     ["weapon", "武器", "刃", "攻击距离 +1"],
@@ -4848,21 +5739,33 @@ function renderPlayerDetail(playerId) {
 }
 
 function renderIntel(human) {
-  const role = engine.roleOf(human), character = engine.characterOf(human), active = activeSkills[human.characterId];
+  const role = engine.roleOf(human), character = engine.characterOf(human), active = engine.activeSkillOf(human.id);
   $("#identityCard").style.setProperty("--role-color", `var(--${role.color})`);
   $("#identityCard").innerHTML = `<small>你的身份 · ${human.revealed ? "已公开" : "未公开"}</small><h3>${role.name}</h3><p>${role.goal}</p>`;
   const privatePeeks = engine.getVisibleCardPeeks(human.id).map(peek => `<article class="skill-item"><b>本轮百花缭乱</b><p>当时看到${engine.nameOf(peek.ownerId)}的【${peek.cardName}】</p></article>`).join("");
-  $("#skillPanel").innerHTML = privatePeeks + characterSkillEntries(character).map(skill => `<article class="skill-item ${skill.active ? "clickable" : ""}"><b>${skill.name}</b><span>${skill.kind} · ${skill.meta}</span><p>${skill.text}</p></article>`).join("");
+  const landlordSkill = human.roleId === "landlord" ? `<article class="skill-item"><b>攻守切换</b><span>地主专属</span><p>${landlordStanceText}</p></article>` : "";
+  const form = getBleachStatuses(engine, human.id).filter(status => status.tone === "buff" || status.label === "解冻").map(status => `<article class="skill-item"><b>${status.label}</b><p>${status.text}</p></article>`).join("");
+  $("#skillPanel").innerHTML = landlordSkill + privatePeeks + form + characterSkillEntries(character, active).map(skill => `<article class="skill-item ${skill.active ? "clickable" : ""}"><b>${skill.name}</b><span>${skill.kind} · ${skill.meta}</span><p>${skill.text}</p></article>`).join("");
   const canAct = engine.canAct(human.id);
   $("#activeSkillButton").disabled = !canAct || !engine.getActiveSkillTargets(human.id).length;
   $("#activeSkillButton").classList.toggle("armed", selectingActive);
-  $("#activeSkillButton").childNodes[0].textContent = `发动「${active.name}」 `;
+  $("#activeSkillButton").childNodes[0].textContent = "主动技 ";
+  $("#activeSkillButton").title = active.name;
+  $("#activeSkillButton").setAttribute("aria-label", `主动技：${active.name}`);
   $("#activeSkillCost").textContent = active.costText;
   const signatureCost = engine.signatureCost(human.id);
   $("#signatureButton").disabled = !canAct || human.signatureLocked > 0 || human.energy < signatureCost || !engine.getSignatureTargets(human.id).length;
+  $("#signatureButton").classList.toggle("armed", selectingSignature);
+  $("#signatureButton").title = character.signature.name;
+  $("#signatureButton").setAttribute("aria-label", `招牌技：${character.signature.name}，${signatureCost}能量`);
   $("#energyCost").textContent = `${signatureCost} 能量`;
   $("#revealButton").classList.toggle("hidden", engine.mode.id === "ranked2v2" || human.roleId === "lord" || human.revealed);
   $("#revealButton").disabled = !canAct;
+  const landlordButton = $("#landlordStanceButton");
+  landlordButton.classList.toggle("hidden", human.roleId !== "landlord");
+  landlordButton.disabled = !engine.getLandlordStances(human.id).length;
+  landlordButton.classList.toggle("armed", Boolean(human.turnFlags.landlordPress));
+  landlordButton.title = landlordStanceText;
   const endTurnDisabled = !canAct;
   $("#endTurnButton").disabled = endTurnDisabled;
   $("#compactEndTurnButton").disabled = endTurnDisabled;
@@ -5029,10 +5932,21 @@ $("#revealButton").addEventListener("click", () => {
   renderGame();
 });
 
+$("#landlordStanceButton").addEventListener("click", () => {
+  const human = engine.players.find(player => player.human);
+  const result = engine.useLandlordStance(human.id);
+  if (!result.ok) return showToast(result.reason);
+  selectedCard = null;
+  selectingSignature = false;
+  selectingActive = false;
+  renderGame();
+  continueFlow();
+});
+
 function endHumanTurn() {
   const human = engine.players.find(player => player.human);
   selectedCard = null; selectingSignature = false; selectingActive = false;
-  toggleIntel(false);
+  setBattlePanel(null);
   if (engine.endTurn(human.id)) { renderGame(); continueFlow(650); }
 }
 
@@ -5121,6 +6035,7 @@ function showResponse() {
 
 $("#acceptResponse").addEventListener("click", () => resolveResponse(true));
 $("#declineResponse").addEventListener("click", () => resolveResponse(false));
+responseDialog.addEventListener("cancel", event => event.preventDefault());
 function resolveResponse(useCard) {
   responseDialog.close();
   engine.respond(useCard);
@@ -5140,17 +6055,65 @@ function showResult() {
 }
 
 $("#resultLobby").addEventListener("click", returnLobby);
-$("#rematchButton").addEventListener("click", () => { resultDialog.close(); selectedMode = lastMode.modeId; selectedCharacter = lastMode.humanCharacterId; startGame(); });
+$("#rematchButton").addEventListener("click", () => {
+  selectedMode = lastMode.modeId;
+  selectedCharacter = lastMode.humanCharacterId;
+  if (selectedMode === "landlord1v2") returnLobby();
+  else resultDialog.close();
+  startGame();
+});
 $("#soundButton").addEventListener("click", event => { event.currentTarget.classList.toggle("muted"); showToast(event.currentTarget.classList.contains("muted") ? "音效已关闭" : "音效已开启（演示）"); });
-$("#intelToggle").addEventListener("click", () => toggleIntel(!$(".intel-panel").classList.contains("open")));
-$("#intelClose").addEventListener("click", () => toggleIntel(false));
-$("#intelScrim").addEventListener("click", () => toggleIntel(false));
+const battlePanels = [
+  { id: "timelinePanel", toggle: "logToggle", close: "logClose" },
+  { id: "intelPanel", toggle: "intelToggle", close: "intelClose" }
+];
 
-function toggleIntel(open) {
-  $(".intel-panel").classList.toggle("open", open);
-  $("#intelScrim").classList.toggle("open", open);
-  $("#intelToggle").setAttribute("aria-expanded", String(open));
+function setBattlePanel(id, moveFocus = false) {
+  const previous = openBattlePanel;
+  openBattlePanel = id;
+  if (id) clearTimeout(aiTimer);
+  for (const panel of battlePanels) {
+    const open = panel.id === id;
+    const drawer = document.getElementById(panel.id);
+    drawer.classList.toggle("open", open);
+    drawer.inert = !open;
+    document.getElementById(panel.toggle).setAttribute("aria-expanded", String(open));
+  }
+  $("#intelScrim").classList.toggle("open", Boolean(id));
+  $(".battlefield").inert = Boolean(id);
+  $("#battleToolbar").inert = Boolean(id);
+  $("#compactEndTurnButton").inert = Boolean(id);
+  if (moveFocus) {
+    const panel = battlePanels.find(item => item.id === (id || previous));
+    document.getElementById(id ? panel.close : panel.toggle).focus({ preventScroll: true });
+  }
 }
+
+function closeBattlePanel() {
+  if (!openBattlePanel) return false;
+  setBattlePanel(null, true);
+  continueFlow(320);
+  return true;
+}
+
+$("#battleToolbar").append($(".control-stack"));
+game.classList.add("battle-hud-ready");
+setBattlePanel(null);
+for (const { id, toggle, close } of battlePanels) {
+  document.getElementById(toggle).addEventListener("click", () => {
+    if (openBattlePanel === id) closeBattlePanel();
+    else setBattlePanel(id, true);
+  });
+  document.getElementById(close).addEventListener("click", closeBattlePanel);
+}
+$("#intelScrim").addEventListener("click", closeBattlePanel);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const dialog = document.activeElement?.closest("dialog[open]") || $("dialog[open]");
+  if ([responseDialog, discardDialog, choiceDialog].includes(dialog) || (!dialog && closeBattlePanel())) {
+    event.preventDefault();
+  }
+});
 
 function showToast(message) {
   const toast = $("#toast");
@@ -5162,5 +6125,8 @@ function showToast(message) {
 
 renderCardCodex();
 renderLobby();
+$("#landlordRules").hidden = false;
+$("#landlordBuffRules").hidden = false;
+$("#bleachRules").hidden = false;
 
 })();

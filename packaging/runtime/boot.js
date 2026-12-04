@@ -1,11 +1,12 @@
 (function () {
   const saveKey = "anime-kill.saved-match.v2";
+  const legacyVersions = document.currentScript?.dataset.legacyVersions?.split(",") || ["0.2.0", "0.2.1"];
   let legacyVersion = null;
   try {
     const raw = localStorage.getItem(saveKey);
     if (raw) {
       const save = JSON.parse(raw);
-      if (save?.schemaVersion === 2 && ["0.2.0", "0.2.1"].includes(save?.appVersion)) legacyVersion = save.appVersion;
+      if (save?.schemaVersion === 2 && legacyVersions.includes(save.appVersion)) legacyVersion = save.appVersion;
     }
   } catch { /* 交由当前版存档入口报告损坏或存储错误。 */ }
 

@@ -83,3 +83,30 @@ html.native-android.native-landscape.native-short .self-plots,html.native-androi
 html.native-android.native-landscape.native-short .hand{left:246px;height:124px}
 html.native-android.native-landscape.native-short .hand-card-shell{width:66px;height:103px;flex-basis:66px;margin-left:-11px}
 html.native-android.native-landscape.native-short .intel-panel,html.native-android.native-landscape.native-short .intel-scrim{top:calc(env(safe-area-inset-top) + 46px)}
+
+html.native-android.native-landscape .game.battle-hud-ready{height:100%}
+html.native-android.native-landscape .game.battle-hud-ready .game-header{height:auto}
+html.native-android.native-landscape .game.battle-hud-ready .game-layout{height:100%}
+html.native-android.native-landscape .game.battle-hud-ready .battlefield{padding:0}
+html.native-android.native-landscape .game.battle-hud-ready .timeline-panel{display:flex}
+html.native-android.native-landscape .game.battle-hud-ready .intel-panel{position:absolute;inset:0 0 0 auto}
+html.native-android.native-landscape .game.battle-hud-ready .intel-scrim{position:absolute;inset:0}
+html.native-android.native-landscape .game.battle-hud-ready #endTurnButton{display:none}
+html.native-android.native-landscape .game.battle-hud-ready .compact-end-turn{display:block;min-height:38px}
+html.native-android.native-landscape .game.battle-hud-ready .self-detail-button{top:auto;bottom:5px}
+
+@media(max-height:540px){
+  html.native-android.native-landscape .game.battle-hud-ready .opponents{inset:9px 7px calc(var(--dock-height) + 3px)}
+  html.native-android.native-landscape .game.battle-hud-ready .player-card{width:clamp(57px,10vw,94px);height:var(--seat-height)}
+  html.native-android.native-landscape .game.battle-hud-ready .arena-center{top:calc((100% - var(--dock-height)) * .68);width:min(330px,42%);transform:translate(-50%,-50%)}
+  html.native-android.native-landscape .game.battle-hud-ready .player-area{height:var(--dock-height)}
+  html.native-android.native-landscape .game.battle-hud-ready .self-summary{width:112px;height:108px;grid-template-columns:38px 1fr}
+  html.native-android.native-landscape .game.battle-hud-ready .self-summary .mini-avatar{width:38px;height:96px}
+  html.native-android.native-landscape .game.battle-hud-ready .self-equipment{left:118px;width:120px;height:108px}
+  html.native-android.native-landscape .game.battle-hud-ready .hand{left:244px;height:116px}
+  html.native-android.native-landscape .game.battle-hud-ready .hand-card-shell{width:94px;height:98px;flex-basis:94px;margin-left:0}
+  html.native-android.native-landscape .game.battle-hud-ready .hand-detail-trigger{left:auto;right:5px;top:5px;width:28px;height:28px}
+  html.native-android.native-landscape .game.battle-hud-ready .card-type{right:36px}
+  html.native-android.native-landscape .game.battle-hud-ready .hand-copy h4{font-size:13px}
+  html.native-android.native-landscape .game.battle-hud-ready .hand-copy p{font-size:11px}
+}

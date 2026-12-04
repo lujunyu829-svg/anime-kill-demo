@@ -24,7 +24,7 @@
         <p>经典身份推理与动漫角色技能结合。选择一种模式和你的角色，与智能对手完成一场对局。</p>
       </div>
       <section class="lobby-panel">
-        <div class="section-heading"><span>01</span><div><h2>选择模式</h2><p>本 Demo 暂时开放两种经典玩法</p></div></div>
+        <div class="section-heading"><span>01</span><div><h2>选择模式</h2><p>选择对战方式与阵营规则</p></div></div>
         <div id="modeList" class="mode-list"></div>
         <div class="section-heading character-heading"><span>02</span><div><h2>选择角色</h2><p>悬停预览技能 · 点击选择出战角色</p></div></div>
         <div id="seriesFilters" class="series-filters" aria-label="按漫画作品筛选角色"></div>
@@ -40,10 +40,12 @@
     <section id="game" class="game screen hidden">
       <header class="game-header">
         <button id="backButton" class="icon-button" aria-label="返回大厅">←</button>
-        <div><p id="modeName" class="eyebrow"></p><h2 id="roundTitle">第 1 轮</h2></div>
+        <div class="match-heading"><p id="modeName" class="eyebrow"></p><h2 id="roundTitle">第 1 轮</h2></div>
         <div class="phase-pill"><i></i><span id="phaseText">等待开始</span></div>
         <div class="mobile-action-buttons">
-          <button id="intelToggle" class="ghost-button small mobile-panel-toggle">行动</button>
+          <button id="logToggle" class="ghost-button small" type="button" aria-controls="timelinePanel" aria-expanded="false">记录</button>
+          <button id="intelToggle" class="ghost-button small mobile-panel-toggle" type="button" aria-controls="intelPanel" aria-expanded="false">技能</button>
+          <div id="battleToolbar" class="battle-toolbar" role="group" aria-label="战斗操作"></div>
           <button id="compactEndTurnButton" class="primary-button compact-end-turn" type="button">结束回合</button>
         </div>
         <div class="header-actions">
@@ -53,8 +55,8 @@
       </header>
 
       <div class="game-layout">
-        <aside class="timeline-panel panel">
-          <div class="panel-title"><span>战局记录</span><i>LIVE</i></div>
+        <aside id="timelinePanel" class="timeline-panel panel" aria-labelledby="timelineTitle">
+          <div class="panel-title"><span id="timelineTitle">战局记录</span><button id="logClose" class="intel-close" type="button" aria-label="关闭战局记录">×</button></div>
           <div id="gameLog" class="game-log"></div>
         </aside>
 
@@ -65,22 +67,24 @@
             <div class="turn-sigil"><span id="turnMark">界</span></div>
             <p id="turnOwner">等待对局</p><small id="turnHint">选择模式后开始</small>
             <div class="deck-status"><span>牌堆 <b id="deckCount">0</b></span><i></i><span>弃牌 <b id="discardCount">0</b></span></div>
+            <span id="landlordAttackQuota" class="attack-quota hidden" aria-live="polite"></span>
           </div>
           <div id="playerArea" class="player-area"></div>
         </section>
 
-        <aside class="intel-panel panel">
-          <div class="panel-title"><span>行动面板</span><button id="intelClose" class="intel-close" aria-label="关闭行动面板">×</button></div>
+        <aside id="intelPanel" class="intel-panel panel" aria-labelledby="intelTitle">
+          <div class="panel-title"><span id="intelTitle">技能与身份</span><button id="intelClose" class="intel-close" type="button" aria-label="关闭技能面板">×</button></div>
           <div id="identityCard" class="identity-card"></div>
           <div id="skillPanel" class="skill-panel"></div>
           <div class="control-stack">
             <button id="activeSkillButton" class="action-button active-skill">发动主动技 <span id="activeSkillCost">每回合一次</span></button>
             <button id="signatureButton" class="action-button signature">释放招牌技 <span id="energyCost">4 能量</span></button>
+            <button id="landlordStanceButton" class="action-button landlord-stance hidden" type="button">攻守切换</button>
             <button id="revealButton" class="action-button">显露身份</button>
             <button id="endTurnButton" class="primary-button full">结束回合</button>
           </div>
         </aside>
-        <button id="intelScrim" class="intel-scrim" aria-label="关闭行动面板"></button>
+        <button id="intelScrim" class="intel-scrim" type="button" tabindex="-1" aria-label="关闭侧栏"></button>
       </div>
       <div id="toast" class="toast"></div>
     </section>
@@ -97,17 +101,30 @@
       <article><b>05</b><h3>释放招牌技</h3><p>自己的出牌阶段中，能量达到技能标注消耗且存在合法目标时即可发动，并立即扣除。多数招牌技消耗4点，虎杖的【黑闪】消耗3点；部分主动技也会消耗1点。能否再次发动取决于剩余能量和合法目标，返还能量以技能说明为准。</p></article>
       <article><b>06</b><h3>取胜</h3><p>军八依身份达成目标；2V2则消灭对方两名角色。</p></article>
       <article><b>07</b><h3>策略与伏笔</h3><p>即时策略在生效前只开启一次反制窗口，反制不能继续嵌套。次元弹幕与裂隙侵袭按座次逐人响应，反制只免除对自己的效果；意志对决中的突击属于响应，不消耗回合次数。每名角色最多同时保留2张不同名伏笔，不限制每回合布置次数；满槽后可选择替换旧伏笔。对手只能看到设置者、目标、数量和统一牌背。</p></article>
-      <article><b>08</b><h3>双牌堆</h3><p>军八使用37种、144张的标准牌堆；2V2使用相同37种牌的80张精简牌堆。其中包含6种基础牌、19种策略牌与12种装备牌。</p></article>
+      <article><b>08</b><h3>双牌堆</h3><p id="deckRulesCopy">军八使用37种、144张的标准牌堆；2V2使用相同37种牌的80张精简牌堆。其中包含6种基础牌、19种策略牌与12种装备牌。</p></article>
       <article><b>09</b><h3>忍界初阵</h3><p>火影忍者扩展包含10名角色。樱点击【百豪印】后可选择继续蓄印或主动解放：基础牌回复并强化攻击，策略牌净化并摸牌，装备牌转化为护盾。鼬布置的任意虚假伏笔都可供【乌鸦替身】消耗；幻象未被反制时还能强化对目标的攻击，【月读】封存手牌后会造成伤害。佐助围绕装备换位建立追猎，鹿丸与雏田的控制成功后也拥有伤害出口；自来也通过蛤蟆束缚、仙术印与五右卫门完成爆发。</p></article>
       <article><b>10</b><h3>伟大航路</h3><p>海贼王扩展包含10名角色。每名角色拥有公开的“梦想航迹”：每轮首次满足角色条件时推进1点，达到3点立即觉醒。路飞以二档和五档换取爆发，索隆的阿修罗会在觉醒后降低消耗；娜美通过航海术整理牌堆，乌索普暗置“谎言”制造心理博弈，山治与乔巴联动回复，罗宾查看并封存手牌，弗兰奇改造装备，布鲁克拥有一次灵魂复起，甚平用护航和侠义减伤。梦想进度、觉醒状态和谎言数量会在角色详情与战场席位中显示。排位2V2第一轮首行动玩家只摸1张牌；第40轮起进入“裂隙收束”，每名角色回合结束失去1点体力，该损失绕过护盾、防具与减伤但允许正常救援。</p></article>
 <article><b>11</b><h3>日轮与血月</h3><p>鬼灭之刃扩展包含七名剑士与三名鬼。剑士每轮首次以普通突击造成实际体力损失，或支付足额防御完全防住普通突击时，获得公开的“呼吸态”；可按角色技能强化一次行动，最晚在下次自己的回合结束时消失。义勇的静水护形每回合限一次、无需能量，可保护距离2内队友。鬼使用各自的血鬼术状态：祢豆子积累爆血印，猗窝座公开罗针目标，无惨公开血印目标。战场徽记显示状态，点击角色“详情”可查看来源和效果；炭治郎嗅觉私查的手牌名称只有炭治郎本人可见。</p></article>
+      <article id="landlordRules" hidden><b>12</b><h3>斗地主 1V2</h3><p>选将后依次公开叫分。最高分成为地主；全员过牌则起叫席按2分成为地主。地主先手、体力上限+1，叫1/2/3分分别多拿3/2/1张起手牌，首回合至多摸1张。地主可每回合花1能量选择进攻或防守。地主退场时联军获胜，两名联军都退场时地主获胜。本模式使用80张精简牌堆。</p><p id="landlordBuffRules" hidden>地主从首回合起每回合可使用两张普通突击。从自己的第二个回合起，地主每回合额外摸一张牌。</p></article>
+      <article id="bleachRules" hidden><b>13</b><h3>死神 · 灵压交锋</h3><p>通过招牌技发动卍解、归刃或解放。部分状态持续到自己下个回合，部分消耗次数或改变可用主动技。解放期间可在席位、行动栏及角色详情查看状态。角色技能发动的攻击独立结算；应变化为突击占用普通突击次数。</p></article>
+    </div>
+  </dialog>
+
+  <dialog id="landlordDialog" class="modal landlord-modal" aria-labelledby="landlordAuctionTitle">
+    <h2 id="landlordAuctionTitle">抢地主</h2>
+    <p id="landlordAuctionSummary" aria-live="polite"></p>
+    <ol id="landlordAuctionSeats" class="landlord-auction-seats" aria-label="本局叫分顺序"></ol>
+    <div class="landlord-auction-footer">
+      <button class="ghost-button" type="button" data-close="landlordDialog">返回选将</button>
+      <div id="landlordBidOptions" class="landlord-bid-options"></div>
+      <button id="landlordAuctionStart" class="primary-button hidden" type="button">开始战斗</button>
     </div>
   </dialog>
 
   <dialog id="cardCodexDialog" class="modal codex-modal">
     <button class="modal-close" data-close="cardCodexDialog" aria-label="关闭卡牌图鉴">×</button>
     <header class="codex-header">
-      <div><p class="eyebrow">DIMENSIONAL ARCHIVE</p><h2>卡牌图鉴</h2><p>37种卡牌 · 标准144张 / 精简80张</p></div>
+      <div><p class="eyebrow">DIMENSIONAL ARCHIVE</p><h2>卡牌图鉴</h2><p id="codexDeckSummary">37种卡牌 · 标准144张 / 精简80张</p></div>
       <div id="codexFilters" class="codex-filters" aria-label="卡牌类别筛选"></div>
     </header>
     <div class="codex-layout">

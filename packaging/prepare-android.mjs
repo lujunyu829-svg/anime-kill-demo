@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import sharp from "sharp";
+import { APP_VERSION } from "./runtime/persistence.js";
 
 const run = promisify(execFile);
 const packagingDir = path.dirname(fileURLToPath(import.meta.url));
@@ -58,8 +59,8 @@ await writeFile(variablesPath, variables, "utf8");
 const appGradlePath = path.join(androidDir, "app", "build.gradle");
 let appGradle = await readFile(appGradlePath, "utf8");
 appGradle = appGradle
-  .replace(/versionCode\s+\d+/, "versionCode 4")
-  .replace(/versionName\s+"[^"]+"/, 'versionName "0.2.1"');
+  .replace(/versionCode\s+\d+/, "versionCode 5")
+  .replace(/versionName\s+"[^"]+"/, `versionName "${APP_VERSION}"`);
 await writeFile(appGradlePath, appGradle, "utf8");
 
 const stylesPath = path.join(resDir, "values", "styles.xml");
@@ -77,4 +78,4 @@ if (!styles.includes("android:navigationBarColor")) {
   await writeFile(stylesPath, styles, "utf8");
 }
 
-console.log("Android 工程已同步：v0.2.1、API 24+、横屏、深色系统栏、无网络权限");
+console.log(`Android 工程已同步：v${APP_VERSION}、API 24+、横屏、深色系统栏、无网络权限`);

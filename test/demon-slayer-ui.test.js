@@ -11,7 +11,7 @@ const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const ids = characterPacks.find(pack => pack.id === "demon_slayer_sun_moon").characterIds;
 
 test("选将页按作品筛选并可预览鬼灭十人完整技能", () => {
-  assert.equal(characters.length, 36);
+  assert.equal(characters.length, 44);
   assert.equal(ids.length, 10);
   assert.ok(app.includes('characters.filter(character => character.series === selectedSeries)'));
   assert.ok(app.includes("characterSkillEntries(character)"));

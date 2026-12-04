@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { createHash } from "node:crypto";
 import { transformAppSource, transformIndexHtml } from "./transform-app.mjs";
+import { APP_VERSION } from "./runtime/persistence.js";
 
 const packagingDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(packagingDir);
@@ -27,7 +28,13 @@ await rm(webDir, { recursive: true, force: true });
 await rm(appDir, { recursive: true, force: true });
 await mkdir(path.join(webDir, "dist"), { recursive: true });
 
-for (const version of ["0.2.0", "0.2.1"]) {
+const legacyRoot = path.join(packagingDir, "legacy");
+const legacyVersions = (await readdir(legacyRoot, { withFileTypes: true }))
+  .filter(entry => entry.isDirectory() && /^v\d+\.\d+\.\d+$/.test(entry.name))
+  .map(entry => entry.name.slice(1))
+  .filter(version => version !== APP_VERSION)
+  .sort();
+for (const version of legacyVersions) {
   const legacyDir = path.join(packagingDir, "legacy", `v${version}`);
   const legacyBytes = await readFile(path.join(legacyDir, "app.bundle.js"));
   const expectedLegacyHash = (await readFile(path.join(legacyDir, "SHA256.txt"), "utf8")).trim();
@@ -60,7 +67,7 @@ const [indexHtml, baseCss, mobileCss] = await Promise.all([
   readFile(path.join(root, "styles.css"), "utf8"),
   readFile(path.join(packagingDir, "runtime", "mobile.css"), "utf8")
 ]);
-await writeFile(path.join(webDir, "index.html"), transformIndexHtml(indexHtml), "utf8");
+await writeFile(path.join(webDir, "index.html"), transformIndexHtml(indexHtml, legacyVersions), "utf8");
 await writeFile(path.join(webDir, "styles.css"), baseCss, "utf8");
 await writeFile(path.join(webDir, "mobile.css"), mobileCss, "utf8");
 await copyWebpTree(path.join(root, "assets"), path.join(webDir, "assets"));
@@ -75,7 +82,7 @@ await cp(iconPng, path.join(webDir, "assets", "app-icon.png"));
 await mkdir(path.join(appDir, "desktop"), { recursive: true });
 await cp(path.join(packagingDir, "desktop", "main.cjs"), path.join(appDir, "desktop", "main.cjs"));
 await cp(webDir, path.join(appDir, "www"), { recursive: true });
-await writeFile(path.join(appDir, "package.json"), JSON.stringify({ name: "anime-kill-demo", version: "0.3.0", private: true, main: "desktop/main.cjs" }, null, 2), "utf8");
+await writeFile(path.join(appDir, "package.json"), JSON.stringify({ name: "anime-kill-demo", version: APP_VERSION, private: true, main: "desktop/main.cjs" }, null, 2), "utf8");
 
 const size = (await stat(path.join(webDir, "dist", "app.bundle.js"))).size;
 console.log(`已生成共享离线版本 www/（脚本 ${Math.round(size / 1024)} KiB）`);

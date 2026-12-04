@@ -36,11 +36,15 @@ $("#discardSaveButton").addEventListener("click", () => {
   renderResumePanel();
 });`, "存档按钮事件");
 
-  source = replaceOnce(source, "function startGame() {\n  clearTimeout(aiTimer);", `function startGame(force = false) {
-  if (!force && inspectSavedMatch().exists && !window.confirm("开始新对局会覆盖现有存档，是否继续？")) return;
-  clearTimeout(aiTimer);
-  discardSavedMatch();`, "新对局覆盖确认");
-  source = replaceOnce(source, "  engine = new GameEngine(lastMode).setup();", "  gameSession = new GameSession({ config: lastMode });\n  engine = gameSession.engine;\n  gameSession.saveNow();", "确定性会话初始化");
+  source = replaceOnce(source, "function launchMatch(config, seed) {\n  clearTimeout(aiTimer);", `function launchMatch(config, seed) {
+  const saved = inspectSavedMatch();
+  if (saved.exists) {
+    const prompt = saved.valid ? "开始新对局会覆盖现有存档，是否继续？" :
+      saved.reason + " 确定放弃现有存档并开始新对局？";
+    if (!window.confirm(prompt)) return;
+  }
+  clearTimeout(aiTimer);`, "新对局覆盖确认");
+  source = replaceOnce(source, "  engine = new GameEngine({ ...config, random: seed === undefined ? Math.random : createSeededRandom(seed) }).setup();", "  gameSession = new GameSession({ config, seed });\n  engine = gameSession.engine;\n  gameSession.saveNow();", "确定性会话初始化");
   source = replaceOnce(source, "function returnLobby() {", `function continueSavedGame() {
   clearTimeout(aiTimer);
   try {
@@ -85,6 +89,7 @@ function continueFlow(delay = 520) {`, "命令日志入口");
     ["engine.playCard(human.id, selectedCard, targetId)", "runGameCommand(\"playCard\", human.id, selectedCard, targetId)"],
     ["engine.useSignature(human.id, targetId)", "runGameCommand(\"useSignature\", human.id, targetId)"],
     ["engine.useActiveSkill(human.id, targetId)", "runGameCommand(\"useActiveSkill\", human.id, targetId)"],
+    ["engine.useLandlordStance(human.id)", "runGameCommand(\"useLandlordStance\", human.id)"],
     ["engine.revealRole(human.id)", "runGameCommand(\"revealRole\", human.id)"],
     ["engine.endTurn(human.id)", "runGameCommand(\"endTurn\", human.id)"],
     ["engine.confirmDiscard(pending.playerId, [...discardSelection])", "runGameCommand(\"confirmDiscard\", pending.playerId, [...discardSelection])"],
@@ -95,11 +100,10 @@ function continueFlow(delay = 520) {`, "命令日志入口");
 
   source = replaceOnce(source, "  else if (predictionRoleIds.includes(roleId)) identityPredictions.set(player.id, roleId);", "  else if (predictionRoleIds.includes(roleId)) identityPredictions.set(player.id, roleId);\n  saveUiState();", "身份预测存档");
   source = replaceOnce(source, "  $(\"#resultCopy\").textContent = `${engine.winner.label} · 对局进行至第 ${engine.round} 轮。`;", "  $(\"#resultCopy\").textContent = `${engine.winner.label} · 对局进行至第 ${engine.round} 轮。`;\n  gameSession?.clear();", "结束后清理存档");
-  source = replaceOnce(source, "startGame(); });", "startGame(true); });", "重新对局");
   source = replaceOnce(source, "function showToast(message) {", `function closeTopLayerOrNavigateBack() {
   const openDialog = [...document.querySelectorAll("dialog[open]")].pop();
   if (openDialog && ![responseDialog, discardDialog, choiceDialog].includes(openDialog)) { openDialog.close(); return true; }
-  if ($(".intel-panel")?.classList.contains("open")) { toggleIntel(false); return true; }
+  if (closeBattlePanel()) return true;
   if (!game.classList.contains("hidden")) { returnLobby(); return true; }
   return false;
 }
@@ -116,7 +120,7 @@ function showToast(message) {`, "Android 返回键");
   return source;
 }
 
-export function transformIndexHtml(original) {
+export function transformIndexHtml(original, legacyVersions) {
   original = original.replace(/\r\n/g, "\n");
   let html = original;
   html = replaceOnce(html, "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />", "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />", "安卓安全区视口");
@@ -137,6 +141,7 @@ export function transformIndexHtml(original) {
     </section>
 
     <section id="game"`, "继续对局面板");
-  html = replaceOnce(html, '<script src="./dist/app.bundle.js"></script>', '<script src="./boot.js"></script>', "版本化启动入口");
+  const legacyAttribute = legacyVersions ? ` data-legacy-versions="${legacyVersions.join(",")}"` : "";
+  html = replaceOnce(html, '<script src="./dist/app.bundle.js"></script>', `<script src="./boot.js"${legacyAttribute}></script>`, "版本化启动入口");
   return html.replace("<title>动漫杀 · 战术演示版</title>", "<title>动漫杀 Demo</title>");
 }

@@ -1,10 +1,13 @@
 import { GameEngine } from "./engine.js";
-import { activeSkills, cardArtPath, cardDefinitions, characters, deckProfiles, modes, roles, getCharacter, portraitPath, tableSeatPosition } from "./data.js";
+import { activeSkills, activeCardDefinitions, cardArtPath, cardDefinitions, characters, chooseLandlordAiBid, createLandlordAuction, deckProfiles, landlordBidOptions, landlordStartingBonus, landlordStanceText, modes, roles, getCharacter, portraitPath, submitLandlordBid, tableSeatPosition } from "./data.js";
+import { getBleachForm, getBleachStatuses } from "./packs/bleach.js";
+import { createRandomSeed, createSeededRandom } from "./random.js";
 
 const $ = selector => document.querySelector(selector);
 const lobby = $("#lobby"), game = $("#game");
 const modeList = $("#modeList"), characterList = $("#characterList"), seriesFilters = $("#seriesFilters");
 const characterPreview = $("#characterPreview");
+const landlordDialog = $("#landlordDialog");
 const rulesDialog = $("#rulesDialog"), cardCodexDialog = $("#cardCodexDialog"), playerDetailDialog = $("#playerDetailDialog"), cardDetailDialog = $("#cardDetailDialog"), responseDialog = $("#responseDialog"), discardDialog = $("#discardDialog"), choiceDialog = $("#choiceDialog"), resultDialog = $("#resultDialog");
 
 let selectedMode = "classic8";
@@ -17,6 +20,7 @@ let selectingActive = false;
 let aiTimer = null;
 let toastTimer = null;
 let lastMode = null;
+let landlordAuction = null;
 let codexFilter = "all";
 let selectedCodexCard = "attack";
 let discardSelection = new Set();
@@ -25,6 +29,7 @@ let inspectedPlayerId = null;
 let inspectedCardUid = null;
 let identityPredictions = new Map();
 let previousHp = new Map();
+let openBattlePanel = null;
 
 const cardTypeLabels = { basic: "基础牌", strategy: "策略牌", equipment: "装备牌" };
 const cardColorMap = { red: "#ff667f", blue: "#6ecdf2", green: "#65dda3", gold: "#f5c66a", violet: "#9d7df2", cyan: "#6be1ea", orange: "#f29a5b" };
@@ -77,8 +82,12 @@ function cardTags(card) {
   return tags;
 }
 
-function characterSkillEntries(character) {
-  const active = activeSkills[character.id];
+function bleachFormBadge(player) {
+  const form = getBleachForm(engine, player.id);
+  return form ? `<span class="bleach-form-badge">${form}</span>` : "";
+}
+
+function characterSkillEntries(character, active = activeSkills[character.id]) {
   return [
     { name: active.name, kind: "主动技", meta: `${active.costText} · ${targetLabels[active.target] || "指定目标"}`, text: active.text, icon: "动", active: true },
     ...character.skills.map(skill => ({ name: skill.name, kind: "角色特性", meta: "持续生效", text: skill.text, icon: "常" })),
@@ -104,6 +113,7 @@ function renderLobby() {
       <span class="role-chip">${character.role}</span>${character.pack ? `<span class="pack-chip">${character.pack}</span>` : ""}<span class="choice-avatar" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘"></span>
       <h4>${character.name}</h4><p>${character.series}</p><small>体力 ${character.hp} · 手牌 ${character.handLimit}</small>
     </button>`).join("");
+  $("#startButton").firstChild.textContent = selectedMode === "landlord1v2" ? "开始叫分 " : "进入对局 ";
   renderCharacterPreview(selectedCharacter);
 }
 
@@ -131,14 +141,21 @@ function renderCharacterPreview(characterId) {
 
 function renderCardCodex() {
   const standard = deckProfiles.standard144, compact = deckProfiles.compact80;
+  $("#codexDeckSummary").textContent = `${activeCardDefinitions.length}种卡牌 · 标准144张 / 精简80张`;
   const filters = [
-    ["all", "全部", Object.keys(cardDefinitions).length],
-    ["basic", "基础牌", Object.values(cardDefinitions).filter(card => card.type === "basic").length],
-    ["strategy", "策略牌", Object.values(cardDefinitions).filter(card => card.type === "strategy").length],
-    ["equipment", "装备牌", Object.values(cardDefinitions).filter(card => card.type === "equipment").length]
+    ["all", "全部", activeCardDefinitions.length],
+    ["basic", "基础牌", activeCardDefinitions.filter(card => card.type === "basic").length],
+    ["strategy", "策略牌", activeCardDefinitions.filter(card => card.type === "strategy").length],
+    ["equipment", "装备牌", activeCardDefinitions.filter(card => card.type === "equipment").length]
   ];
+  const countLine = recipe => filters.slice(1).map(([type, label]) => {
+    const count = activeCardDefinitions.filter(card => card.type === type)
+      .reduce((total, card) => total + (recipe[card.id] || 0), 0);
+    return `${label}${count}`;
+  }).join("、");
+  $("#deckRulesCopy").textContent = `军八使用144张标准牌堆（${countLine(standard)}），2V2使用80张精简牌堆（${countLine(compact)}）。两套共用${activeCardDefinitions.length}种牌。`;
   $("#codexFilters").innerHTML = filters.map(([id, label, count]) => `<button data-codex-filter="${id}" class="${codexFilter === id ? "selected" : ""}" aria-pressed="${codexFilter === id}">${label}<span>${count}</span></button>`).join("");
-  const cards = Object.values(cardDefinitions).filter(card => codexFilter === "all" || card.type === codexFilter);
+  const cards = activeCardDefinitions.filter(card => codexFilter === "all" || card.type === codexFilter);
   if (!cards.some(card => card.id === selectedCodexCard)) selectedCodexCard = cards[0]?.id;
   $("#codexGrid").innerHTML = cards.map(card => `<button class="codex-card ${selectedCodexCard === card.id ? "selected" : ""}" data-codex-card="${card.id}" style="--card:${cardColorMap[card.color] || "#aaa"}" aria-pressed="${selectedCodexCard === card.id}">
     ${artMarkup(card, "codex-art", `${card.name}卡面`)}
@@ -203,9 +220,60 @@ $("#codexGrid").addEventListener("click", event => {
 });
 
 function startGame() {
+  if (selectedMode === "landlord1v2") {
+    const random = createSeededRandom(createRandomSeed());
+    landlordAuction = { ...createLandlordAuction(selectedCharacter, random), random, battleSeed: createRandomSeed() };
+    landlordDialog.showModal();
+    advanceLandlordAuction();
+    return;
+  }
+  launchMatch({ modeId: selectedMode, humanCharacterId: selectedCharacter });
+}
+
+function advanceLandlordAuction() {
+  const auction = landlordAuction;
+  while (!auction.result && auction.currentSeat !== 0) {
+    submitLandlordBid(auction, chooseLandlordAiBid(auction, auction.random));
+  }
+  const result = auction.result;
+  const order = Array.from({ length: 3 }, (_, i) => (auction.startSeat + i) % 3);
+  $("#landlordAuctionSeats").innerHTML = order.map(seat => {
+    const character = getCharacter(auction.characterIds[seat]);
+    const action = auction.bidLog.find(entry => entry.seat === seat);
+    const isLandlord = result?.landlordSeat === seat;
+    const status = action ? (action.bid ? `叫${action.bid}分` : "过牌")
+      : result ? "未叫分" : auction.currentSeat === seat ? "轮到叫分" : "等待叫分";
+    return `<li class="landlord-auction-seat${isLandlord ? " landlord-winner" : ""}${auction.currentSeat === seat ? " bidding" : ""}" data-auction-seat="${seat}">
+      <img src="${portraitPath(character.id)}" alt="" draggable="false">
+      <div><span>${seat === 0 ? "你" : `${seat + 1}号位 · AI`}</span><strong>${character.name}</strong>
+      <small>${character.role} · 体力 ${character.hp}</small><b>${status}${result ? (isLandlord ? " · 地主" : " · 联军") : ""}</b></div>
+    </li>`;
+  }).join("");
+  $("#landlordAuctionSummary").textContent = result
+    ? `${auction.highBid ? "" : "全员过牌。"}${getCharacter(result.characterIds[result.landlordSeat]).name}以${result.bid}分成为地主 · 起手多拿${landlordStartingBonus(result.bid)}张`
+    : auction.highBid ? `当前最高 ${auction.highBid} 分，请过牌或加价。` : "轮到你叫分。叫高分更容易抢到地主，额外起手牌也会减少。";
+  $("#landlordBidOptions").innerHTML = landlordBidOptions(auction).map(bid => `<button class="ghost-button" type="button" data-landlord-bid="${bid}">${bid ? `${bid}分 · 起手+${landlordStartingBonus(bid)}` : "过牌"}</button>`).join("");
+  $("#landlordAuctionStart").classList.toggle("hidden", !result);
+  (result ? $("#landlordAuctionStart") : $("#landlordBidOptions button"))?.focus({ preventScroll: true });
+}
+
+$("#landlordBidOptions").addEventListener("click", event => {
+  const button = event.target.closest("[data-landlord-bid]");
+  if (button && landlordAuction?.currentSeat === 0 && submitLandlordBid(landlordAuction, Number(button.dataset.landlordBid))) advanceLandlordAuction();
+});
+$("#landlordAuctionStart").addEventListener("click", () => {
+  const result = landlordAuction?.result;
+  if (result) launchMatch({ modeId: "landlord1v2", humanCharacterId: result.characterIds[0], landlord: result }, landlordAuction.battleSeed);
+});
+landlordDialog.addEventListener("close", () => {
+  if (!landlordDialog.open) landlordAuction = null;
+});
+
+function launchMatch(config, seed) {
   clearTimeout(aiTimer);
-  lastMode = { modeId: selectedMode, humanCharacterId: selectedCharacter };
-  engine = new GameEngine(lastMode).setup();
+  lastMode = config;
+  engine = new GameEngine({ ...config, random: seed === undefined ? Math.random : createSeededRandom(seed) }).setup();
+  if (landlordDialog.open) landlordDialog.close();
   previousHp = new Map(engine.players.map(player => [player.id, player.hp]));
   selectedCard = null;
   selectingSignature = false;
@@ -219,7 +287,7 @@ function startGame() {
   if (choiceDialog.open) choiceDialog.close();
   if (playerDetailDialog.open) playerDetailDialog.close();
   if (cardDetailDialog.open) cardDetailDialog.close();
-  toggleIntel(false);
+  setBattlePanel(null);
   lobby.classList.add("hidden");
   game.classList.remove("hidden");
   renderGame();
@@ -242,7 +310,7 @@ function returnLobby() {
   activeDiscardPromptId = null;
   inspectedPlayerId = null;
   identityPredictions = new Map();
-  toggleIntel(false);
+  setBattlePanel(null);
   game.classList.add("hidden");
   lobby.classList.remove("hidden");
 }
@@ -254,6 +322,7 @@ function continueFlow(delay = 520) {
   if (engine.pendingChoice) return showChoice();
   if (engine.pendingDiscard) return showDiscard();
   if (engine.pendingResponse) return showResponse();
+  if (openBattlePanel) return;
   if (engine.advancePastEliminatedCurrent()) {
     renderGame();
     return continueFlow(delay);
@@ -263,6 +332,7 @@ function continueFlow(delay = 520) {
 }
 
 function runAI() {
+  if (openBattlePanel) return;
   if (!engine || engine.winner || engine.pendingResponse || engine.pendingDiscard || engine.pendingChoice) return continueFlow();
   const current = engine.player(engine.currentPlayerId);
   if (!current || current.human) return;
@@ -290,7 +360,9 @@ function renderGame() {
   const damageEvents = [...damageByPlayer].map(([playerId, amount]) => ({ playerId, amount }));
   const human = engine.players.find(player => player.human);
   const current = engine.player(engine.currentPlayerId);
-  $("#modeName").textContent = `${engine.mode.name} · ${engine.mode.label}`;
+  $("#modeName").textContent = engine.landlord
+    ? `${engine.mode.name} · 你是${engine.roleOf(human).name}`
+    : `${engine.mode.name} · ${engine.mode.label}`;
   $("#roundTitle").textContent = `第 ${engine.round} 轮`;
   $("#phaseText").textContent = engine.winner ? "对局结束" : engine.pendingStrategySequence ? `${engine.pendingStrategySequence.cardName}结算中` : engine.pendingChoice ? "等待战术决策" : engine.pendingDiscard ? "你的弃牌阶段" : current?.human ? "你的出牌阶段" : `${engine.nameOf(current)}正在行动`;
   $("#turnOwner").textContent = current ? `${engine.nameOf(current)}的回合` : "等待对局";
@@ -298,12 +370,18 @@ function renderGame() {
   $("#turnMark").textContent = engine.characterOf(current)?.glyph || "界";
   $("#deckCount").textContent = engine.deck.length;
   $("#discardCount").textContent = engine.discard.length;
+  const quota = $("#landlordAttackQuota");
+  quota.classList.toggle("hidden", current?.roleId !== "landlord");
+  if (current?.roleId === "landlord") quota.textContent = `突击 ${current.attacksUsed}/${current.attackLimit}`;
 
   for (const player of engine.players) if (player.revealed || !player.alive) identityPredictions.delete(player.id);
   const targetIds = getActiveTargets();
   $("#opponents").dataset.players = engine.mode.playerCount;
   $("#opponents").innerHTML = engine.players.filter(player => !player.human).map(player => playerCardTemplate(player, targetIds.includes(player.id))).join("");
+  const handScroll = $(".hand")?.scrollLeft || 0;
   $("#playerArea").innerHTML = playerAreaTemplate(human);
+  if (engine.landlord) $(".self-summary h3").insertAdjacentHTML("afterend", `<small class="self-role-tag">${engine.roleOf(human).name}</small>`);
+  $(".hand").scrollLeft = handScroll;
   renderIntel(human);
   renderLog();
   bindDynamicEvents();
@@ -360,7 +438,7 @@ function playerCardTemplate(player, targetable = false) {
   const chessMarks = engine.players.filter(owner => owner.chessTargetId === player.id).length;
   const position = tableSeatPosition(engine.mode.playerCount, player.seat);
   return `<article class="player-card ${player.id === engine.currentPlayerId ? "current" : ""} ${targetable ? "targetable" : ""} ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""} ${!player.alive ? "dead" : ""}" data-player="${player.id}" style="--char:${character.color};--role-color:var(--${shownRole?.color || "muted"});--seat-x:${position.x}%;--seat-y:${position.y}%">
-    <span class="portrait" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘"></span>${demonStatusBadges(player)}<span class="seat">${player.seat + 1}</span><span class="identity-dot ${prediction ? "predicted" : ""}">${identityLabel}</span>${player.id === engine.currentPlayerId ? `<span class="turn-badge">行动中</span>` : ""}${targetable ? `<span class="target-badge">可选择</span>` : ""}
+    <span class="portrait" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘">${bleachFormBadge(player)}</span>${demonStatusBadges(player)}<span class="seat">${player.seat + 1}</span><span class="identity-dot ${prediction ? "predicted" : ""}">${identityLabel}</span>${player.id === engine.currentPlayerId ? `<span class="turn-badge">行动中</span>` : ""}${targetable ? `<span class="target-badge">可选择</span>` : ""}
     <h4>${character.name} ${dreamBadge(player, character)}</h4>
     <div class="stat-row"><span>♥ ${player.hp}/${player.maxHp}</span><span>牌 ${player.hand.length}</span></div>
     ${hpPips(player, "seat-hp")}
@@ -397,16 +475,17 @@ function playerAreaTemplate(player) {
   const plots = engine.getVisiblePlots(player.id, player.id);
   const plotTray = plots.length ? `<div class="self-plots">${plots.map(plot => `<span title="${plot.card.name} → ${engine.nameOf(plot.targetId)}"><i>${plot.card.icon}</i><b>${plot.card.name}</b></span>`).join("")}</div>` : "";
   const specialTray = player.specialCards.length || player.sealedCards.length ? `<div class="self-specials">${player.specialCards.map(item => item.kind === "lie" ? `<span class="lie" title="未知谎言 → ${engine.nameOf(item.targetId)}"><i>谎</i><b>未知谎言</b></span>` : `<span title="${item.kind === "clone" ? "影分身" : "百豪牌"} · ${item.card.name}"><i>${item.kind === "clone" ? "分" : "印"}</i><b>${item.card.name}</b></span>`).join("")}${player.sealedCards.map(item => `<span class="sealed" title="被月读封存：${item.card.name}"><i>封</i><b>${item.card.name}</b></span>`).join("")}</div>` : "";
-  return `<div class="self-summary ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""}" data-player="${player.id}" style="--char:${character.color}"><span class="mini-avatar" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘"></span><div><h3>${character.name} ${dreamBadge(player, character)}</h3><span class="self-demon-status">${demonStatusBadges(player)}</span><p>${character.series} · ${character.role}</p><span class="stat-row"><b>♥ ${player.hp}/${player.maxHp}</b><b>◆ ${player.energy}/${player.maxEnergy}</b><b>牌 ${player.hand.length}/${engine.handLimit(player.id)}</b></span>${hpPips(player, "self-hp")}</div><button type="button" class="self-detail-button" data-inspect-player="${player.id}" aria-label="查看自己的状态与技能">状态与技能</button></div><div class="self-equipment">${equipment}</div>${plotTray}${specialTray}<div class="hand">${hand || `<p style="color:var(--muted);font-size:11px">暂无手牌</p>`}</div>`;
+  return `<div class="self-summary ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""}" data-player="${player.id}" style="--char:${character.color}"><span class="mini-avatar" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘">${bleachFormBadge(player)}</span><div><h3>${character.name} ${dreamBadge(player, character)}</h3><span class="self-demon-status">${demonStatusBadges(player)}</span><p>${character.series} · ${character.role}</p><span class="stat-row"><b>♥ ${player.hp}/${player.maxHp}</b><b>◆ ${player.energy}/${player.maxEnergy}</b><b>牌 ${player.hand.length}/${engine.handLimit(player.id)}</b></span>${hpPips(player, "self-hp")}</div><button type="button" class="self-detail-button" data-inspect-player="${player.id}" aria-label="查看自己的状态与技能">状态与技能</button></div><div class="self-equipment">${equipment}</div>${plotTray}${specialTray}<div class="hand">${hand || `<p style="color:var(--muted);font-size:11px">暂无手牌</p>`}</div>`;
 }
 
 function playerStatusItems(player) {
-  const items = [];
+  const items = getBleachStatuses(engine, player.id);
   const add = (label, text, tone = "") => items.push({ label, text, tone });
   if (!player.alive) add("已退场", "该角色已离开战局", "danger");
   else if (player.id === engine.currentPlayerId) add("行动中", `本回合攻击 ${player.attacksUsed}/${player.attackLimit}`, "active");
   else add("存活", "等待自己的行动回合", "normal");
   if (player.shield > 0) add("护盾", `可抵消 ${player.shield} 点伤害`, "buff");
+  if (player.turnFlags.landlordPress) add("地主攻势", "本回合下一次普通突击额外需要1张防御", "buff");
   if (player.poison > 0) add("毒素", `${player.poison}层，回合结束失去体力`, "danger");
   if (player.frozenDraw > 0) add("冻结", `下回合少摸 ${player.frozenDraw} 张牌`, "danger");
   if (engine.riftCollapseActive) add("裂隙收束", "第40轮起回合结束失去1点体力（绕过护盾与减伤）", "danger");
@@ -516,7 +595,10 @@ function renderPlayerDetail(playerId) {
   const showRole = player.human || player.revealed || engine.mode.id === "ranked2v2" || !player.alive;
   const distance = player.alive && human?.alive ? engine.distance(human.id, player.id) : Infinity;
   const attackRange = player.alive ? engine.attackRange(player.id) : 0;
-  const skills = characterSkillEntries(character);
+  const skills = characterSkillEntries(character, engine.activeSkillOf(player.id));
+  if (player.roleId === "landlord") {
+    skills.push({ name: "攻守切换", icon: "势", kind: "地主专属", meta: "1 能量 · 每回合一次", text: landlordStanceText });
+  }
   const statuses = playerStatusItems(player);
   const equipmentSlots = [
     ["weapon", "武器", "刃", "攻击距离 +1"],
@@ -586,21 +668,33 @@ function renderPlayerDetail(playerId) {
 }
 
 function renderIntel(human) {
-  const role = engine.roleOf(human), character = engine.characterOf(human), active = activeSkills[human.characterId];
+  const role = engine.roleOf(human), character = engine.characterOf(human), active = engine.activeSkillOf(human.id);
   $("#identityCard").style.setProperty("--role-color", `var(--${role.color})`);
   $("#identityCard").innerHTML = `<small>你的身份 · ${human.revealed ? "已公开" : "未公开"}</small><h3>${role.name}</h3><p>${role.goal}</p>`;
   const privatePeeks = engine.getVisibleCardPeeks(human.id).map(peek => `<article class="skill-item"><b>本轮百花缭乱</b><p>当时看到${engine.nameOf(peek.ownerId)}的【${peek.cardName}】</p></article>`).join("");
-  $("#skillPanel").innerHTML = privatePeeks + characterSkillEntries(character).map(skill => `<article class="skill-item ${skill.active ? "clickable" : ""}"><b>${skill.name}</b><span>${skill.kind} · ${skill.meta}</span><p>${skill.text}</p></article>`).join("");
+  const landlordSkill = human.roleId === "landlord" ? `<article class="skill-item"><b>攻守切换</b><span>地主专属</span><p>${landlordStanceText}</p></article>` : "";
+  const form = getBleachStatuses(engine, human.id).filter(status => status.tone === "buff" || status.label === "解冻").map(status => `<article class="skill-item"><b>${status.label}</b><p>${status.text}</p></article>`).join("");
+  $("#skillPanel").innerHTML = landlordSkill + privatePeeks + form + characterSkillEntries(character, active).map(skill => `<article class="skill-item ${skill.active ? "clickable" : ""}"><b>${skill.name}</b><span>${skill.kind} · ${skill.meta}</span><p>${skill.text}</p></article>`).join("");
   const canAct = engine.canAct(human.id);
   $("#activeSkillButton").disabled = !canAct || !engine.getActiveSkillTargets(human.id).length;
   $("#activeSkillButton").classList.toggle("armed", selectingActive);
-  $("#activeSkillButton").childNodes[0].textContent = `发动「${active.name}」 `;
+  $("#activeSkillButton").childNodes[0].textContent = "主动技 ";
+  $("#activeSkillButton").title = active.name;
+  $("#activeSkillButton").setAttribute("aria-label", `主动技：${active.name}`);
   $("#activeSkillCost").textContent = active.costText;
   const signatureCost = engine.signatureCost(human.id);
   $("#signatureButton").disabled = !canAct || human.signatureLocked > 0 || human.energy < signatureCost || !engine.getSignatureTargets(human.id).length;
+  $("#signatureButton").classList.toggle("armed", selectingSignature);
+  $("#signatureButton").title = character.signature.name;
+  $("#signatureButton").setAttribute("aria-label", `招牌技：${character.signature.name}，${signatureCost}能量`);
   $("#energyCost").textContent = `${signatureCost} 能量`;
   $("#revealButton").classList.toggle("hidden", engine.mode.id === "ranked2v2" || human.roleId === "lord" || human.revealed);
   $("#revealButton").disabled = !canAct;
+  const landlordButton = $("#landlordStanceButton");
+  landlordButton.classList.toggle("hidden", human.roleId !== "landlord");
+  landlordButton.disabled = !engine.getLandlordStances(human.id).length;
+  landlordButton.classList.toggle("armed", Boolean(human.turnFlags.landlordPress));
+  landlordButton.title = landlordStanceText;
   const endTurnDisabled = !canAct;
   $("#endTurnButton").disabled = endTurnDisabled;
   $("#compactEndTurnButton").disabled = endTurnDisabled;
@@ -767,10 +861,21 @@ $("#revealButton").addEventListener("click", () => {
   renderGame();
 });
 
+$("#landlordStanceButton").addEventListener("click", () => {
+  const human = engine.players.find(player => player.human);
+  const result = engine.useLandlordStance(human.id);
+  if (!result.ok) return showToast(result.reason);
+  selectedCard = null;
+  selectingSignature = false;
+  selectingActive = false;
+  renderGame();
+  continueFlow();
+});
+
 function endHumanTurn() {
   const human = engine.players.find(player => player.human);
   selectedCard = null; selectingSignature = false; selectingActive = false;
-  toggleIntel(false);
+  setBattlePanel(null);
   if (engine.endTurn(human.id)) { renderGame(); continueFlow(650); }
 }
 
@@ -859,6 +964,7 @@ function showResponse() {
 
 $("#acceptResponse").addEventListener("click", () => resolveResponse(true));
 $("#declineResponse").addEventListener("click", () => resolveResponse(false));
+responseDialog.addEventListener("cancel", event => event.preventDefault());
 function resolveResponse(useCard) {
   responseDialog.close();
   engine.respond(useCard);
@@ -878,17 +984,65 @@ function showResult() {
 }
 
 $("#resultLobby").addEventListener("click", returnLobby);
-$("#rematchButton").addEventListener("click", () => { resultDialog.close(); selectedMode = lastMode.modeId; selectedCharacter = lastMode.humanCharacterId; startGame(); });
+$("#rematchButton").addEventListener("click", () => {
+  selectedMode = lastMode.modeId;
+  selectedCharacter = lastMode.humanCharacterId;
+  if (selectedMode === "landlord1v2") returnLobby();
+  else resultDialog.close();
+  startGame();
+});
 $("#soundButton").addEventListener("click", event => { event.currentTarget.classList.toggle("muted"); showToast(event.currentTarget.classList.contains("muted") ? "音效已关闭" : "音效已开启（演示）"); });
-$("#intelToggle").addEventListener("click", () => toggleIntel(!$(".intel-panel").classList.contains("open")));
-$("#intelClose").addEventListener("click", () => toggleIntel(false));
-$("#intelScrim").addEventListener("click", () => toggleIntel(false));
+const battlePanels = [
+  { id: "timelinePanel", toggle: "logToggle", close: "logClose" },
+  { id: "intelPanel", toggle: "intelToggle", close: "intelClose" }
+];
 
-function toggleIntel(open) {
-  $(".intel-panel").classList.toggle("open", open);
-  $("#intelScrim").classList.toggle("open", open);
-  $("#intelToggle").setAttribute("aria-expanded", String(open));
+function setBattlePanel(id, moveFocus = false) {
+  const previous = openBattlePanel;
+  openBattlePanel = id;
+  if (id) clearTimeout(aiTimer);
+  for (const panel of battlePanels) {
+    const open = panel.id === id;
+    const drawer = document.getElementById(panel.id);
+    drawer.classList.toggle("open", open);
+    drawer.inert = !open;
+    document.getElementById(panel.toggle).setAttribute("aria-expanded", String(open));
+  }
+  $("#intelScrim").classList.toggle("open", Boolean(id));
+  $(".battlefield").inert = Boolean(id);
+  $("#battleToolbar").inert = Boolean(id);
+  $("#compactEndTurnButton").inert = Boolean(id);
+  if (moveFocus) {
+    const panel = battlePanels.find(item => item.id === (id || previous));
+    document.getElementById(id ? panel.close : panel.toggle).focus({ preventScroll: true });
+  }
 }
+
+function closeBattlePanel() {
+  if (!openBattlePanel) return false;
+  setBattlePanel(null, true);
+  continueFlow(320);
+  return true;
+}
+
+$("#battleToolbar").append($(".control-stack"));
+game.classList.add("battle-hud-ready");
+setBattlePanel(null);
+for (const { id, toggle, close } of battlePanels) {
+  document.getElementById(toggle).addEventListener("click", () => {
+    if (openBattlePanel === id) closeBattlePanel();
+    else setBattlePanel(id, true);
+  });
+  document.getElementById(close).addEventListener("click", closeBattlePanel);
+}
+$("#intelScrim").addEventListener("click", closeBattlePanel);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const dialog = document.activeElement?.closest("dialog[open]") || $("dialog[open]");
+  if ([responseDialog, discardDialog, choiceDialog].includes(dialog) || (!dialog && closeBattlePanel())) {
+    event.preventDefault();
+  }
+});
 
 function showToast(message) {
   const toast = $("#toast");
@@ -900,3 +1054,6 @@ function showToast(message) {
 
 renderCardCodex();
 renderLobby();
+$("#landlordRules").hidden = false;
+$("#landlordBuffRules").hidden = false;
+$("#bleachRules").hidden = false;

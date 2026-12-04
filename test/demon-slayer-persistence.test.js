@@ -85,7 +85,7 @@ test("祢豆子援护选择与弃牌窗口分别恢复后只提供一次防御",
 });
 
 test("无惨血液烙印被拒绝时弃牌选择恢复，不重复扣能量或布置血印", () => {
-  let session = new GameSession({ config: { modeId: "ranked2v2", humanCharacterId: "tanjiro", fixedAnchorSeat: 0 }, seed: 24, storage: new Storage() });
+  let session = new GameSession({ config: { modeId: "ranked2v2", humanCharacterId: "tanjiro", fixedAnchorSeat: 0 }, seed: 44, storage: new Storage() });
   assert.equal(session.engine.player("p1").characterId, "muzan");
   session.execute("startNextTurn");
   session.execute("gainEnergy", "p1", 1);
@@ -125,7 +125,7 @@ test("蜜璃协同选择恢复后只对共同目标结算一次", () => {
 });
 
 test("伊之助乱裂两段响应各自恢复，防御和费用不重复结算", () => {
-  let session = new GameSession({ config: { modeId: "ranked2v2", humanCharacterId: "tanjiro", fixedAnchorSeat: 0 }, seed: 27, storage: new Storage() });
+  let session = new GameSession({ config: { modeId: "ranked2v2", humanCharacterId: "tanjiro", fixedAnchorSeat: 0 }, seed: 10, storage: new Storage() });
   assert.equal(session.engine.player("p1").characterId, "inosuke");
   session.execute("draw", "p0", 20);
   assert.ok(session.engine.player("p0").hand.filter(card => card.id === "guard").length >= 2);

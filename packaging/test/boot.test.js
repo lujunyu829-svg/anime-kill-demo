@@ -6,11 +6,12 @@ import { transformIndexHtml } from "../transform-app.mjs";
 
 const SAVE_KEY = "anime-kill.saved-match.v2";
 
-async function boot(raw, { storageThrows = false, confirm = true } = {}) {
+async function boot(raw, { storageThrows = false, confirm = true, legacyVersions } = {}) {
   const source = await readFile(new URL("../runtime/boot.js", import.meta.url), "utf8");
   const appended = [];
   const listeners = [];
   const document = {
+    currentScript: { dataset: { legacyVersions } },
     body: { appendChild(node) { appended.push(node); } },
     createElement(tag) { return { tagName: tag.toUpperCase(), children: [], style: {}, appendChild(child) { this.children.push(child); } }; },
     addEventListener(type, handler, capture) { listeners.push({ type, handler, capture }); }
@@ -43,6 +44,16 @@ async function boot(raw, { storageThrows = false, confirm = true } = {}) {
     }
   };
 }
+
+test("构建页为已冻结的v0.4规则选择正确脚本", async () => {
+  const versions = "0.2.0,0.2.1,0.4.0,0.4.1";
+  for (const version of ["0.4.0", "0.4.1"]) {
+    const saved = JSON.stringify({ schemaVersion: 2, appVersion: version });
+    assert.equal((await boot(saved, { legacyVersions: versions })).script.src, `./legacy/v${version}/app.bundle.js`);
+  }
+  const original = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  assert.match(transformIndexHtml(original, versions.split(",")), /data-legacy-versions="0\.2\.0,0\.2\.1,0\.4\.0,0\.4\.1"/);
+});
 
 test("schema 2 的两个旧版本分别加载对应的冻结脚本", async () => {
   for (const version of ["0.2.0", "0.2.1"]) {

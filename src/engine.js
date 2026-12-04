@@ -1,16 +1,26 @@
-import { activeSkills, cardDefinitions, characters, deckProfiles, getCharacter, getMode, roles } from "./data.js";
+import { activeSkills, cardDefinitions, characters, deckProfiles, getCharacter, getMode, isLandlordSetup, landlordStartingBonus, roles } from "./data.js";
 import { handleOnePieceEvent, initializeOnePieceState, isOnePieceCharacter, getOnePieceActiveTargets, useOnePieceActive, getOnePieceSignatureTargets, useOnePieceSignature, signatureCost as onePieceSignatureCost } from "./packs/one-piece.js";
 import { handleDemonSlayerEvent, initializeDemonSlayerState, isDemonSlayerCharacter, getDemonSlayerActiveTargets, useDemonSlayerActive, getDemonSlayerSignatureTargets, useDemonSlayerSignature, gainBreathReady, consumeBreathReady, scoreDemonSlayerActive, scoreDemonSlayerSignature } from "./packs/demon-slayer.js";
+import { bleachCardBlocked, bleachExtraAttacks, bleachRangeBonus, bleachUnlimitedRange, getBleachActive, getBleachActiveTargets, getBleachSignatureTargets, handleBleachEvent, initializeBleachState, isBleachCharacter, offerBleachAttack, offerBleachDamage, reduceBleachHpLoss, scoreBleachAttack, scoreBleachTarget, useBleachActive, useBleachSignature } from "./packs/bleach.js";
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const MAX_SHIELD = 3;
 
 export class GameEngine {
-  constructor({ modeId, humanCharacterId, random = Math.random, fixedAnchorSeat = null, characterPool = null } = {}) {
+  constructor({ modeId, humanCharacterId, random = Math.random, fixedAnchorSeat = null, characterPool = null, landlord = null, landlordBuffs = null } = {}) {
     this.random = random;
     this.fixedAnchorSeat = fixedAnchorSeat;
     this.characterPool = characterPool;
     this.mode = getMode(modeId) || getMode("classic8");
     this.humanCharacterId = humanCharacterId || characters[0].id;
+    if (this.mode.id === "landlord1v2") {
+      if (!isLandlordSetup(landlord, this.humanCharacterId)) throw new Error("斗地主缺少有效的叫分结果");
+      this.landlord = { characterIds: [...landlord.characterIds], landlordSeat: landlord.landlordSeat, bid: landlord.bid };
+      this.landlordBuffs = {
+        extraDraw: landlordBuffs?.extraDraw ?? true,
+        extraAttack: landlordBuffs?.extraAttack ?? true
+      };
+    }
     this.players = [];
     this.deck = [];
     this.discard = [];
@@ -42,13 +52,18 @@ export class GameEngine {
   setup() {
     this.deck = this.shuffle(this.buildDeck());
     const pool = Array.isArray(this.characterPool) && this.characterPool.length ? new Set(this.characterPool) : null;
-    const available = this.shuffle(characters.filter(c => c.id !== this.humanCharacterId && (!pool || pool.has(c.id))));
-    let roleList = [...this.mode.roles];
+    const available = this.landlord
+      ? this.landlord.characterIds.slice(1).map(getCharacter)
+      : this.shuffle(characters.filter(c => c.id !== this.humanCharacterId && (!pool || pool.has(c.id))));
+    let roleList = this.landlord
+      ? this.landlord.characterIds.map((_, seat) => seat === this.landlord.landlordSeat ? "landlord" : "coalition")
+      : [...this.mode.roles];
     if (this.mode.id === "classic8") roleList = this.shuffle(roleList);
     this.players = Array.from({ length: this.mode.playerCount }, (_, seat) => {
       const character = seat === 0 ? getCharacter(this.humanCharacterId) : available[seat - 1];
       const roleId = roleList[seat];
       const lordBonus = roleId === "lord" ? 1 : 0;
+      const hpBonus = roleId === "landlord" ? 1 : lordBonus;
       return {
         id: `p${seat}`,
         seat,
@@ -57,8 +72,8 @@ export class GameEngine {
         roleId,
         revealed: this.mode.publicRoles.includes(roleId),
         alive: true,
-        hp: character.hp + lordBonus,
-        maxHp: character.hp + lordBonus,
+        hp: character.hp + hpBonus,
+        maxHp: character.hp + hpBonus,
         baseHandLimit: character.handLimit,
         handLimitModifier: lordBonus,
         energy: 0,
@@ -106,14 +121,19 @@ export class GameEngine {
 
     for (const player of this.players) initializeOnePieceState(player, this.characterOf(player));
     for (const player of this.players) initializeDemonSlayerState(player, this.characterOf(player));
-    for (const player of this.players) this.draw(player.id, player.baseHandLimit + player.handLimitModifier, false);
+    for (const player of this.players) initializeBleachState(player);
+    for (const player of this.players) {
+      const bonus = player.roleId === "landlord" ? landlordStartingBonus(this.landlord.bid) : player.handLimitModifier;
+      this.draw(player.id, player.baseHandLimit + bonus, false);
+    }
     const lord = this.players.find(player => player.roleId === "lord");
     this.anchorSeat = this.mode.id === "ranked2v2"
       ? (this.fixedAnchorSeat ?? Math.floor(this.random() * this.players.length))
-      : (lord?.seat ?? 0);
+      : (this.landlord?.landlordSeat ?? lord?.seat ?? 0);
     this.anchorSeatRoll = this.mode.id === "ranked2v2" ? this.anchorSeat : null;
     this.log("system", `对局开始：${this.mode.name}`);
     if (lord) this.log("event", `${this.nameOf(lord)}公开身份：${roles.lord.name}`);
+    if (this.landlord) this.log("event", `${this.nameOf(this.players[this.anchorSeat])}以${this.landlord.bid}分成为地主`);
     this.startRound();
     return this;
   }
@@ -229,13 +249,15 @@ export class GameEngine {
     player.nextAttackState = { bonus: false, ignoreArmor: false, requiredGuards: 0, shadowNeckTarget: null };
     this.emitOnePieceEvent({ type: "turnStart", sourceId: playerId, playerId });
     player.attacksUsed = 0;
-    player.attackLimit = 1 + (player.equipment.weapon?.id === "repeater" ? 1 : 0);
+    const landlordBuffs = player.roleId === "landlord" ? this.landlordBuffs : null;
+    player.attackLimit = 1 + Number(player.equipment.weapon?.id === "repeater") + Number(Boolean(landlordBuffs?.extraAttack)) + bleachExtraAttacks(player);
     player.rangeInfinite = false;
     this.refreshEnergyCap(player);
     this.gainEnergy(player.id, 1 + (player.equipment.charm?.id === "charm" ? 1 : 0));
 
-    let drawCount = Math.max(0, 2 - player.frozenDraw);
-    if (this.mode.id === "ranked2v2" && this.round === 1 && this.turnNumber === 1) drawCount = Math.min(drawCount, 1);
+    const extraDraw = landlordBuffs?.extraDraw && this.turnNumber > 1 ? 1 : 0;
+    let drawCount = Math.max(0, 2 + extraDraw - player.frozenDraw);
+    if ((this.mode.id === "ranked2v2" || this.landlord) && this.round === 1 && this.turnNumber === 1) drawCount = Math.min(drawCount, 1);
     player.frozenDraw = 0;
     this.draw(player.id, drawCount);
     this.log("turn", `${this.nameOf(player)}的回合`);
@@ -297,6 +319,7 @@ export class GameEngine {
     }
     if (player?.signatureLocked > 0) player.signatureLocked -= 1;
     if (player?.energyLocked) player.energyLocked = false;
+    if (player?.turnFlags.landlordPress) player.turnFlags.landlordPress = false;
     this.expireEchoAtTurnEnd(playerId);
     for (const target of this.players) {
       if (target.sandMarkedBy === playerId && target.sandMarkSetTurn < this.turnNumber) {
@@ -386,6 +409,7 @@ export class GameEngine {
     }
     const result = handleOnePieceEvent(this, event) || event;
     handleDemonSlayerEvent(this, event);
+    handleBleachEvent(this, event);
     return result;
   }
 
@@ -437,7 +461,7 @@ export class GameEngine {
     const player = this.player(playerId);
     if (!player?.alive || amount <= 0) return 0;
     const before = player.shield;
-    player.shield = clamp(player.shield + amount, 0, 3);
+    player.shield = clamp(player.shield + amount, 0, MAX_SHIELD);
     const gained = player.shield - before;
     if (gained > 0) { this.telemetry.shieldGained += gained; this.emitOnePieceEvent({ type: "shieldGranted", sourceId, targetId: playerId, amount: gained }); }
     return gained;
@@ -525,7 +549,7 @@ export class GameEngine {
     if (!target) return [];
     return this.players.filter(player => {
       if (!player.alive || player.characterId !== "sakura" || (!player.byakugoMode && this.distance(player.id, targetId) > 1)) return false;
-      if (player.id === targetId || this.mode.id === "ranked2v2") return player.id === targetId || this.isAlly(player.id, targetId);
+      if (player.id === targetId || this.mode.id !== "classic8") return player.id === targetId || this.isAlly(player.id, targetId);
       return player.revealed && target.revealed && this.isAlly(player.id, targetId);
     });
   }
@@ -651,9 +675,8 @@ export class GameEngine {
 
   attackRange(playerId) {
     const player = this.player(playerId);
-    if (player.rangeInfinite) return 99;
+    if (player.rangeInfinite || bleachUnlimitedRange(player)) return 99;
     let range = 1 + (player.equipment.weapon?.rangeBonus || 0) + (player.turnFlags.rangeBonus || 0);
-    if (["ichigo"].includes(player.characterId)) range += 1;
     if (player.characterId === "mikasa" && player.equipment.weapon) range += 1;
     if (player.characterId === "zoro" && player.equipment.weapon) range += 1;
     if (player.characterId === "sanji" && !player.equipment.weapon) range += 1;
@@ -665,16 +688,16 @@ export class GameEngine {
 
   getCardTargets(playerId, card) {
     const player = this.player(playerId);
-    if (!player?.alive || !card || card.responseOnly) return [];
+    if (!player?.alive || !card || card.responseOnly || bleachCardBlocked(player, card)) return [];
     if (card.type === "equipment" || ["focus", "overdrive", "energy_auction", "delayed_cast", "echo_script", "dimensional_barrage", "rift_invasion"].includes(card.id)) return [playerId];
-    if (card.id === "adapt") return this.players.filter(target => target.alive && (target.id === playerId || this.distance(playerId, target.id) <= this.attackRange(playerId))).map(target => target.id);
+    if (card.id === "adapt") return this.players.filter(target => target.alive && !bleachCardBlocked(player, card, target.id) && (target.id === playerId || this.distance(playerId, target.id) <= this.attackRange(playerId) + bleachRangeBonus(player, card))).map(target => target.id);
     if (card.id === "heal") {
       const targets = player.hp < player.maxHp ? [playerId] : [];
       if (player.characterId === "chopper") targets.push(...this.players.filter(p => p.alive && p.id !== playerId && (this.mode.id === "classic8" || this.isAlly(playerId, p.id)) && p.hp < p.maxHp && this.distance(playerId, p.id) <= 1).map(p => p.id));
       return targets;
     }
     if (card.id === "attack") return this.players.filter(p => p.alive && p.id !== playerId && (
-      this.distance(playerId, p.id) <= this.attackRange(playerId)
+      this.distance(playerId, p.id) <= this.attackRange(playerId) + bleachRangeBonus(player, card)
       || (player.characterId === "giyu" && player.breathReady && this.distance(playerId, p.id) <= this.attackRange(playerId) + 1)
       || (player.characterId === "zenitsu" && player.breathReady && (this.mode.id === "classic8" || !this.isAlly(playerId, p.id)))
       || (card._mitsuriGift?.recipientId === playerId && this.distance(playerId, p.id) <= this.attackRange(playerId) + 1)
@@ -703,6 +726,7 @@ export class GameEngine {
     if (!player?.alive || !signature) return [];
     if (isOnePieceCharacter(player)) return getOnePieceSignatureTargets(this, playerId, signature);
     if (isDemonSlayerCharacter(player)) return getDemonSlayerSignatureTargets(this, playerId, signature);
+    if (isBleachCharacter(player)) return getBleachSignatureTargets(this, playerId);
     if (signature.effect === "colossal" && player.hp <= 1) return [];
     if (signature.effect === "checkmate") {
       const targetId = player.chessTargetId;
@@ -727,11 +751,16 @@ export class GameEngine {
     return candidates.filter(p => (this.mode.id === "classic8" || !this.isAlly(playerId, p.id)) && this.distance(playerId, p.id) <= Math.max(2, this.attackRange(playerId))).map(p => p.id);
   }
 
+  activeSkillOf(playerId) {
+    return getBleachActive(this, playerId) || activeSkills[this.player(playerId)?.characterId];
+  }
+
   getActiveSkillTargets(playerId) {
-    const player = this.player(playerId), skill = activeSkills[player?.characterId];
+    const player = this.player(playerId), skill = this.activeSkillOf(playerId);
     if (!player?.alive || !skill || player.turnFlags.activeUsed) return [];
     if (isOnePieceCharacter(player)) return getOnePieceActiveTargets(this, playerId, skill);
     if (isDemonSlayerCharacter(player)) return getDemonSlayerActiveTargets(this, playerId, skill);
+    if (isBleachCharacter(player)) return getBleachActiveTargets(this, playerId);
     if (skill.cost && player.energy < skill.cost) return [];
     if (["totalConcentration", "odmGear", "tacticalGift"].includes(skill.effect) && !player.hand.length) return [];
     if (skill.effect === "shadowClone" && (this.getSpecialCards(playerId, "clone").length || !player.hand.some(card => card.type === "basic" && !card.responseOnly))) return [];
@@ -768,13 +797,14 @@ export class GameEngine {
   }
 
   useActiveSkill(playerId, targetId) {
-    const player = this.player(playerId), skill = activeSkills[player?.characterId];
+    const player = this.player(playerId), skill = this.activeSkillOf(playerId);
     if (!this.canAct(playerId)) return { ok: false, reason: "现在不能发动技能" };
     if (!skill || player.turnFlags.activeUsed) return { ok: false, reason: "主动技本回合已经使用" };
     if (!this.getActiveSkillTargets(playerId).includes(targetId)) return { ok: false, reason: "消耗不足或目标不合法" };
     this.telemetry.activeSkillUses += 1;
     if (isOnePieceCharacter(player)) return useOnePieceActive(this, playerId, targetId, skill);
     if (isDemonSlayerCharacter(player)) return useDemonSlayerActive(this, playerId, targetId, skill);
+    if (isBleachCharacter(player)) return useBleachActive(this, playerId, targetId);
     if (skill.cost) player.energy -= skill.cost;
     player.turnFlags.activeUsed = true;
     this.log("signature", `${this.nameOf(player)}发动主动技「${skill.name}」`);
@@ -832,8 +862,6 @@ export class GameEngine {
           }
         });
       }
-      case "getsuga": return this.beginAttack({ sourceId: playerId, targetId, damage: 1, requiredGuards: 1, origin: "active" });
-      case "firstDance": this.player(targetId).frozenDraw = Math.max(1, this.player(targetId).frozenDraw); break;
       case "totalConcentration": return this.requestDiscard(playerId, 1, { reason: "全集中呼吸：请选择1张手牌弃置", shouldLog: false, onComplete: () => { this.draw(playerId, 2); player.turnFlags.rangeBonus = (player.turnFlags.rangeBonus || 0) + 1; } });
       case "poisonCoat": player.turnFlags.nextAttackPoison = true; break;
       case "sixEyes": this.draw(playerId, 2); return this.requestDiscard(playerId, 1, { reason: "六眼：摸牌后请选择1张手牌弃置", shouldLog: false });
@@ -1196,7 +1224,7 @@ export class GameEngine {
   resolveAdapt(playerId, physicalCard, targetId, options = {}) {
     const player = this.player(playerId);
     const forms = [];
-    if (targetId !== playerId && this.distance(playerId, targetId) <= this.attackRange(playerId) && (options.freeUse || player.attacksUsed < player.attackLimit)) forms.push({ value: "attack", label: `化为突击 → ${this.nameOf(targetId)}` });
+    if (targetId !== playerId && !bleachCardBlocked(player, physicalCard, targetId) && this.distance(playerId, targetId) <= this.attackRange(playerId) + bleachRangeBonus(player, physicalCard) && (options.freeUse || player.attacksUsed < player.attackLimit)) forms.push({ value: "attack", label: `化为突击 → ${this.nameOf(targetId)}` });
     if (targetId === playerId && player.hp < player.maxHp) forms.push({ value: "heal", label: "化为恢复" });
     if (targetId === playerId) forms.push({ value: "focus", label: "化为蓄能" });
     if (targetId === playerId && !player.turnFlags.overdriveUsed) forms.push({ value: "overdrive", label: "化为超载" });
@@ -1831,7 +1859,11 @@ export class GameEngine {
       this.log("event", this.nameOf(source) + "发动“援护反击”，本次攻击无视距离" + (origin === "attack" ? "并额外需要1张防御" : "且不可介入"));
     }
     if (source.characterId === "jinbe" && origin === "attack" && (source.shield > 0 || jinbePiercing)) {
-      if (!jinbePiercing) { source.shield -= 1; jinbePiercing = true; }
+      if (!jinbePiercing) {
+        source.shield -= 1;
+        this.emitOnePieceEvent({ type: "shieldSpent", sourceId, targetId: sourceId, amount: 1 });
+        jinbePiercing = true;
+      }
       source.turnFlags.ignoreArmorTarget = targetId;
       this.log("event", this.nameOf(source) + "以护盾施展“鱼人空手道”，本次突击无视防具");
     }
@@ -1987,12 +2019,12 @@ export class GameEngine {
     return { ok: true, pending: Boolean(this.pendingChoice || this.pendingResponse || this.pendingDiscard) };
   }
 
-  continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete = null, skipAbsoluteDefense = false, aidResolved = false }) {
+  continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete = null, skipAbsoluteDefense = false, aidResolved = false, bleachResolved = false, bleachPetalGuard = 0 }) {
     const source = this.player(sourceId), target = this.player(targetId);
     if (!source?.alive || !target?.alive) return { ok: false, reason: "目标已经退场" };
     const card = this.activeCardContext?.sourceId === sourceId ? this.activeCardContext.card : null;
     const ordinaryAttack = origin === "attack" && card?.id === "attack";
-    if (!aidResolved) {
+    if (!aidResolved && !bleachResolved && !skipAbsoluteDefense) {
       const targetEvent = { type: "attackTargeted", sourceId, targetId, origin, ordinaryAttack, cancelled: false };
       this.emitOnePieceEvent(targetEvent);
       if (targetEvent.cancelled) {
@@ -2022,8 +2054,23 @@ export class GameEngine {
       }
       return useShield();
     }
+    if (!bleachResolved && ordinaryAttack) {
+      const payload = { sourceId, targetId, damage, requiredGuards: requiredGuards + Number(sourceId === this.currentPlayerId && Boolean(source.turnFlags.landlordPress)), origin, alwaysPoison, onComplete, ordinaryAttack };
+      const result = offerBleachAttack(this, payload, next => this.continueAttack({
+        ...next,
+        requiredGuards: next.requiredGuards - (payload.requiredGuards - requiredGuards),
+        skipAbsoluteDefense: true,
+        bleachResolved: true
+      }));
+      if (result !== null) return result;
+    }
+    if (ordinaryAttack && sourceId === this.currentPlayerId && source.turnFlags.landlordPress) {
+      source.turnFlags.landlordPress = false;
+      requiredGuards += 1;
+      this.log("event", `${this.nameOf(source)}的攻势令本次突击额外需要1张防御`);
+    }
     const aidOwner = this.player(target.nezukoAid?.ownerId);
-    if (ordinaryAttack && !aidResolved && aidOwner?.alive && aidOwner.id !== sourceId && this.guardResources(targetId) === requiredGuards - 1) {
+    if (ordinaryAttack && !aidResolved && aidOwner?.alive && aidOwner.id !== sourceId && this.guardResources(targetId) + bleachPetalGuard === requiredGuards - 1) {
       const basicCards = aidOwner.hand.filter(item => item.type === "basic").map(item => item.uid);
       if (basicCards.length) return this.requestChoice(aidOwner.id, {
         title: "护人本能",
@@ -2031,7 +2078,7 @@ export class GameEngine {
         options: [{ value: "use", label: "弃牌援护" }, { value: "pass", label: "暂不援护" }],
         aiChoice: "use",
         onResolve: choice => {
-          const resume = () => this.continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete, skipAbsoluteDefense: true, aidResolved: true });
+          const resume = () => this.continueAttack({ sourceId, targetId, damage, requiredGuards, origin, alwaysPoison, onComplete, skipAbsoluteDefense: true, aidResolved: true, bleachResolved: true, bleachPetalGuard });
           if (choice !== "use") return resume();
           this.requestDiscard(aidOwner.id, 1, {
             reason: "护人本能：弃置1张基础牌",
@@ -2049,13 +2096,14 @@ export class GameEngine {
       });
     }
     const resources = this.guardResources(targetId, ordinaryAttack);
-    if (requiredGuards > 0 && resources >= requiredGuards) {
-      if (target.human) {
-        this.pendingResponse = { type: "guard", sourceId, targetId, damage, required: requiredGuards, origin, alwaysPoison, onComplete };
+    if (requiredGuards > 0 && resources + bleachPetalGuard >= requiredGuards) {
+      const personalGuards = Math.max(0, requiredGuards - bleachPetalGuard);
+      if (target.human && personalGuards > 0) {
+        this.pendingResponse = { type: "guard", sourceId, targetId, damage, required: personalGuards, ...(bleachPetalGuard ? { bleachPetalGuard } : {}), origin, alwaysPoison, onComplete };
         return { ok: true, pending: true };
       }
-      const paidGuards = this.spendGuards(targetId, requiredGuards, origin === "attack" && this.activeCardContext?.sourceId === sourceId && this.activeCardContext?.card?.id === "attack");
-      this.log("event", `${this.nameOf(target)}打出${requiredGuards}张【防御】`);
+      const paidGuards = this.spendGuards(targetId, personalGuards, ordinaryAttack) + bleachPetalGuard;
+      this.log("event", personalGuards ? `${this.nameOf(target)}打出${personalGuards}张【防御】` : `${this.nameOf(target)}受到花瓣护阵保护`);
       this.emitOnePieceEvent({ type: "attackFullyDefended", sourceId, targetId, origin, cardUid: this.activeCardContext?.card?.uid || null, ordinaryAttack: origin === "attack" && this.activeCardContext?.sourceId === sourceId && this.activeCardContext?.card?.id === "attack", requiredGuards, paidGuards });
       return this.afterDefended(sourceId, targetId, origin, alwaysPoison, onComplete);
     }
@@ -2191,9 +2239,10 @@ export class GameEngine {
     if (response.type === "guard") {
       const ordinaryAttack = response.origin === "attack" && this.activeCardContext?.sourceId === response.sourceId && this.activeCardContext?.card?.id === "attack";
       if (useCard && this.guardResources(response.targetId, ordinaryAttack) >= response.required) {
-        const paidGuards = this.spendGuards(response.targetId, response.required, ordinaryAttack);
+        const aid = response.bleachPetalGuard || 0;
+        const paidGuards = this.spendGuards(response.targetId, response.required, ordinaryAttack) + aid;
         this.log("event", `${this.nameOf(response.targetId)}成功防御`);
-        this.emitOnePieceEvent({ type: "attackFullyDefended", sourceId: response.sourceId, targetId: response.targetId, origin: response.origin, cardUid: this.activeCardContext?.card?.uid || null, ordinaryAttack: response.origin === "attack" && this.activeCardContext?.sourceId === response.sourceId && this.activeCardContext?.card?.id === "attack", requiredGuards: response.required, paidGuards });
+        this.emitOnePieceEvent({ type: "attackFullyDefended", sourceId: response.sourceId, targetId: response.targetId, origin: response.origin, cardUid: this.activeCardContext?.card?.uid || null, ordinaryAttack, requiredGuards: response.required + aid, paidGuards });
         this.afterDefended(response.sourceId, response.targetId, response.origin, response.alwaysPoison, response.onComplete);
       } else {
         const target = this.player(response.targetId);
@@ -2225,7 +2274,6 @@ export class GameEngine {
     if (source?.turnFlags.ignoreArmorTarget === targetId) source.turnFlags.ignoreArmorTarget = null;
     if (source?.turnFlags.goemonIgnoreArmorTarget === targetId) source.turnFlags.goemonIgnoreArmorTarget = null;
     if (source?.characterId === "zoro") source.turnFlags.zoroDreamAttack = false;
-    if (source?.characterId === "ichigo" && !source.turnFlags.resolve) { source.turnFlags.resolve = true; this.draw(sourceId, 1); }
     if (source?.characterId === "sasuke" && source.turnFlags.pursuitTarget === targetId) {
       source.turnFlags.pursuitTarget = null;
       this.draw(sourceId, 1);
@@ -2355,6 +2403,7 @@ export class GameEngine {
       const absorbed = Math.min(target.shield, amount);
       target.shield -= absorbed;
       amount -= absorbed;
+      if (absorbed > 0) this.emitOnePieceEvent({ type: "shieldAbsorbed", sourceId, targetId, amount: absorbed });
       this.log("event", `${this.nameOf(target)}的护盾抵消了${absorbed}点伤害`);
     }
     if (amount > 0 && this.consumeByakugo(targetId, "basic", `令${this.nameOf(target)}受到的伤害-1`)) amount = Math.max(0, amount - 1);
@@ -2385,6 +2434,13 @@ export class GameEngine {
   }
 
   applyDamage(sourceId, targetId, amount, origin, onComplete) {
+    const ordinaryAttack = origin === "attack" && this.activeCardContext?.sourceId === sourceId && this.activeCardContext?.card?.id === "attack";
+    const finish = remaining => this.commitDamage(sourceId, targetId, reduceBleachHpLoss(this, { targetId, amount: remaining }), origin, onComplete);
+    const protection = offerBleachDamage(this, { sourceId, targetId, amount, origin, ordinaryAttack }, finish);
+    return protection === null ? finish(amount) : protection;
+  }
+
+  commitDamage(sourceId, targetId, amount, origin, onComplete) {
     const source = this.player(sourceId), target = this.player(targetId);
     if (amount <= 0) { if (onComplete) onComplete(); return; }
     target.hp -= amount;
@@ -2402,7 +2458,6 @@ export class GameEngine {
     const causalPlots = source ? this.plotsTargeting(sourceId, "causalMark") : [];
     for (const causal of causalPlots) { this.removePlot(causal); this.draw(causal.ownerId, 2); this.gainEnergy(causal.ownerId, 1); }
 
-    if (source?.characterId === "rukia" && origin === "attack") target.frozenDraw = 1;
     if (source?.characterId === "yuji" && origin === "attack" && !source.turnFlags.divergent) {
       source.turnFlags.divergent = true;
       if (target.hp > 0 && target.hand.length) return this.requestDiscard(targetId, 1, { reason: "受到径庭拳命中：请选择1张手牌弃置", shouldLog: false, onComplete: () => this.finishDamageResolution(sourceId, targetId, onComplete, origin) });
@@ -2537,6 +2592,9 @@ export class GameEngine {
       const azure = alive.some(player => player.roleId === "azure"), crimson = alive.some(player => player.roleId === "crimson");
       if (!azure) this.winner = { camp: "crimson", label: "绯队获胜" };
       if (!crimson) this.winner = { camp: "azure", label: "苍队获胜" };
+    } else if (this.landlord) {
+      if (!alive.some(player => player.roleId === "landlord")) this.winner = { camp: "coalition", label: "联军获胜" };
+      else if (!alive.some(player => player.roleId === "coalition")) this.winner = { camp: "landlord", label: "地主获胜" };
     } else {
       const lord = this.players.find(player => player.roleId === "lord");
       if (!lord.alive) {
@@ -2561,7 +2619,7 @@ export class GameEngine {
 
   revealRole(playerId) {
     const player = this.player(playerId);
-    if (!this.canAct(playerId) || player.revealed || player.roleId === "lord" || this.mode.id === "ranked2v2") return { ok: false, reason: "无法显露身份" };
+    if (this.mode.id !== "classic8" || !this.canAct(playerId) || player.revealed || player.roleId === "lord") return { ok: false, reason: "无法显露身份" };
     player.revealed = true;
     this.log("event", `${this.nameOf(player)}主动显露身份：${this.roleOf(player).name}`);
     if (player.roleId === "loyal") {
@@ -2572,6 +2630,57 @@ export class GameEngine {
       this.draw(playerId, 1); this.gainEnergy(playerId, 2); player.rangeInfinite = true;
     } else if (player.roleId === "lone") { this.draw(playerId, 2); this.gainShield(playerId, 1); }
     return { ok: true };
+  }
+
+  landlordAttackTargets(player) {
+    if (player.skipOffense || player.attacksUsed >= player.attackLimit) return [];
+    const targets = player.hand.filter(card => card.id === "attack").flatMap(card => this.getCardTargets(player.id, card));
+    return [...new Set(targets)];
+  }
+
+  getLandlordStances(playerId) {
+    const player = this.player(playerId);
+    if (!this.landlord || player?.roleId !== "landlord" || !this.canAct(playerId)
+      || player.energy < 1 || player.turnFlags.landlordStanceUsed) return [];
+    const stances = [];
+    if (this.landlordAttackTargets(player).length) stances.push("attack");
+    if (player.shield < MAX_SHIELD) stances.push("defend");
+    return stances;
+  }
+
+  useLandlordStance(playerId) {
+    const player = this.player(playerId);
+    const stances = this.getLandlordStances(playerId);
+    if (!stances.length) return { ok: false, reason: "当前无法发动攻守切换" };
+    let aiChoice = null;
+    if (!player.human) {
+      if (stances.includes("attack") && this.landlordAttackTargets(player).some(id => {
+        const target = this.player(id);
+        return target.hp <= 2 && target.hand.length > 0;
+      })) aiChoice = "attack";
+      else if (stances.includes("defend") && this.players.some(enemy => enemy.alive && enemy.id !== playerId
+        && enemy.hand.length > 0 && this.getCardTargets(enemy.id, cardDefinitions.attack).includes(playerId))) aiChoice = "defend";
+      if (!aiChoice) return { ok: false, reason: "暂时保留能量" };
+    }
+    return this.requestChoice(playerId, {
+      title: "攻守切换",
+      text: "选定架势后消耗1点能量，本回合限一次。",
+      options: [
+        ...stances.map(value => value === "attack"
+          ? { value, label: "进攻 · 下次普通突击需要额外1张防御" }
+          : { value, label: "防守 · 获得1点护盾" }),
+        { value: "pass", label: "暂不发动" }
+      ],
+      aiChoice,
+      onResolve: value => {
+        if (value === "pass") return;
+        player.energy -= 1;
+        player.turnFlags.landlordStanceUsed = true;
+        if (value === "attack") player.turnFlags.landlordPress = true;
+        else this.gainShield(playerId, 1);
+        this.log("event", `${this.nameOf(player)}发动攻守切换，进入${value === "attack" ? "攻势" : "守势"}`);
+      }
+    });
   }
 
   signatureCost(playerId) {
@@ -2592,6 +2701,7 @@ export class GameEngine {
     this.log("signature", `${this.nameOf(player)}释放招牌技「${sig.name}」！`);
     if (isOnePieceCharacter(player)) return useOnePieceSignature(this, playerId, targetId, sig);
     if (isDemonSlayerCharacter(player)) return useDemonSlayerSignature(this, playerId, targetId, sig);
+    if (isBleachCharacter(player)) return useBleachSignature(this, playerId, targetId);
     switch (sig.effect) {
       case "doubleGuard": return this.beginAttack({ sourceId: playerId, targetId, damage: 2, requiredGuards: 2, origin: "signature" });
       case "rasenshuriken": {
@@ -2634,8 +2744,6 @@ export class GameEngine {
       case "discardOrDamage": return this.forceDiscardOrDamage(playerId, targetId, 2, 1);
       case "gearFive": player.hp = clamp(player.hp + 1, 0, player.maxHp); this.draw(playerId, 2); player.attackLimit += 1; return { ok: true };
       case "miracleCure": { const target = this.player(targetId); target.hp = clamp(target.hp + 1, 0, target.maxHp); this.draw(targetId, 2); return { ok: true }; }
-      case "bankai": player.rangeInfinite = true; player.attackLimit += 1; this.drawSpecific(playerId, "attack"); return { ok: true };
-      case "freeze": this.player(targetId).skipOffense = true; return { ok: true };
       case "powerAttack": return this.beginAttack({ sourceId: playerId, targetId, damage: 2, requiredGuards: 1, origin: "signature" });
       case "venomStrike": return this.beginAttack({ sourceId: playerId, targetId, damage: 1, requiredGuards: 1, origin: "venomStrike", alwaysPoison: true });
       case "hollowPurple": { const target = this.player(targetId); if (target.hand.length >= 2) return this.requestDiscard(targetId, 2, { reason: "虚式·茈：请选择2张手牌弃置" }); else { this.dealDamage(playerId, targetId, 1, "signature"); for (const slot of Object.keys(target.equipment)) if (target.equipment[slot]) { this.discard.push(target.equipment[slot]); target.equipment[slot] = null; } this.refreshEnergyCap(target); } return { ok: true }; }
@@ -2980,6 +3088,14 @@ export class GameEngine {
       if (targets.length) { const result = this.useSignature(playerId, this.aiChooseTarget(playerId, targets, "attack")); if (result.ok !== false) return { acted: true }; }
     }
     const demonSlayer = isDemonSlayerCharacter(player);
+    const bleach = isBleachCharacter(player);
+    if (bleach) {
+      const best = (targets, signature) => targets.map(id => ({ id, score: scoreBleachTarget(this, playerId, id, signature) })).filter(item => Number.isFinite(item.score)).sort((a, b) => b.score - a.score)[0];
+      const signature = player.energy >= this.signatureCost(playerId) && player.signatureLocked <= 0 && best(this.getSignatureTargets(playerId), true);
+      if (signature && this.useSignature(playerId, signature.id).ok !== false) return { acted: true };
+      const active = best(this.getActiveSkillTargets(playerId), false);
+      if (active && this.useActiveSkill(playerId, active.id).ok !== false) return { acted: true };
+    }
     if (demonSlayer) {
       const skill = activeSkills[player.characterId];
       const active = this.getActiveSkillTargets(playerId).map(id => ({ id, score: scoreDemonSlayerActive(this, playerId, id, skill) })).filter(item => item.score > 0).sort((a, b) => b.score - a.score)[0];
@@ -3000,7 +3116,7 @@ export class GameEngine {
       }
     }
     const frankyDuel = player.characterId === "franky" && this.players.filter(item => item.alive).length === 2;
-    const activeTargets = demonSlayer ? [] : this.getActiveSkillTargets(playerId).filter(id => this.aiActiveUseful(player, activeSkills[player.characterId], id));
+    const activeTargets = demonSlayer || bleach ? [] : this.getActiveSkillTargets(playerId).filter(id => this.aiActiveUseful(player, activeSkills[player.characterId], id));
     const activeSkill = activeSkills[player.characterId];
     const chopperPriority = player.characterId === "chopper" && activeSkill?.effect === "medicine" && activeTargets.some(id => { const target = this.player(id); return target && (target.hp <= 2 || target.poison >= 2 || target.energyLocked); });
     if (activeTargets.length && !player.turnFlags.activeUsed && (chopperPriority || ["medicine","allBlueKitchen","oceanGuard","copyNinjutsu"].includes(activeSkill?.effect) || this.random() < .55)) {
@@ -3015,11 +3131,12 @@ export class GameEngine {
     const sig = this.characterOf(player).signature;
     const usefulSignature = player.characterId !== "orochimaru" || player.hand.some(card => card._curseSpoil === playerId && this.aiImmortalityValue(player,card) > 0);
     const frankyReady = !frankyDuel || !player.equipment.weapon || !player.equipment.armor || player.shield < 2 || this.discard.some(card => ["weapon", "armor"].includes(card.slot) && this.aiEquipmentGain(player, card) > 0);
-    if (!demonSlayer && usefulSignature && frankyReady && player.energy >= this.signatureCost(playerId) && player.signatureLocked <= 0) {
+    if (!demonSlayer && !bleach && usefulSignature && frankyReady && player.energy >= this.signatureCost(playerId) && player.signatureLocked <= 0) {
       const targets = this.getSignatureTargets(playerId);
       const choices = sig.target === "enemy" ? this.getAITargets(playerId, targets) : sig.target === "ally" ? targets.filter(id => this.aiIsAlly(playerId, id)) : targets;
       if (choices.length) { const purpose = sig.target === "enemy" ? "attack" : (sig.target === "ally" ? "support" : "generic"); const result = this.useSignature(playerId, this.aiChooseTarget(playerId, choices, purpose)); if (result.ok !== false) return { acted: true }; }
     }
+    if (player.roleId === "landlord" && this.useLandlordStance(playerId).ok) return { acted: true };
     const heal = player.hand.find(card => card.id === "heal");
     if (heal) {
       const targets = this.getCardTargets(playerId,heal).filter(id => this.aiIsAlly(playerId,id));
@@ -3030,7 +3147,7 @@ export class GameEngine {
     const focus = player.hand.find(card => card.id === "focus" && player.energy < player.maxEnergy);
     if (focus) { this.playCard(playerId, focus.uid, playerId); return { acted: true }; }
     if (player.skipOffense) return { acted: false };
-    const massDamage = player.hand.find(card => ["dimensional_barrage", "rift_invasion"].includes(card.id));
+    const massDamage = player.hand.find(card => ["dimensional_barrage", "rift_invasion"].includes(card.id) && !bleachCardBlocked(player, card));
     if (massDamage && !player.skipOffense) {
       const others = this.players.filter(target => target.alive && target.id !== playerId);
       const enemies = others.filter(target => !this.aiIsAlly(playerId, target.id));
@@ -3088,7 +3205,12 @@ export class GameEngine {
       const attack = player.hand.find(card => card.id === "attack");
       if (attack && player.attacksUsed < player.attackLimit) {
         const targets = this.getAITargets(playerId, this.getCardTargets(playerId, attack));
-        if (targets.length) { this.playCard(playerId, attack.uid, this.aiChooseTarget(playerId, targets, "attack")); return { acted: true }; }
+        if (targets.length) {
+          const boosted = player.characterId === "kenpachi" && (player.bleach?.form || player.bleach?.eyepatch);
+          const priority = boosted ? targets.map(id => ({ id, score: scoreBleachAttack(this, playerId, id) })).filter(item => Number.isFinite(item.score)).sort((a, b) => b.score - a.score)[0] : null;
+          this.playCard(playerId, attack.uid, priority?.id || this.aiChooseTarget(playerId, targets, "attack"));
+          return { acted: true };
+        }
       }
       const adapt = player.hand.find(card => card.id === "adapt");
       if (adapt && player.attacksUsed < player.attackLimit) {

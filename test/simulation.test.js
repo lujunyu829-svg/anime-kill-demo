@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runMatch, summarizeMatches, poolIds } from "../scripts/simulation.mjs";
+import { APP_VERSION } from "../packaging/runtime/persistence.js";
 
 test("模拟汇总的P99使用轮数而非动作步数", () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({ seed: i, rounds: i < 99 ? 8 : 20, steps: 400, winner: "azure", completed: true, residual: {}, players: [] }));
@@ -32,7 +33,8 @@ test("固定种子纯包模拟保留逐局阵容和角色独立指标", () => {
 
 test("鬼灭纯包固定种子模拟只使用鬼灭角色", () => {
   assert.equal(poolIds("demon-slayer").length, 10);
-  assert.equal(poolIds("mixed").length, 36);
+  assert.equal(poolIds("mixed").length, 44);
+  assert.equal(poolIds("bleach").length, 10);
   const options = { seed: 3030, pool: "demon_slayer_sun_moon", characterId: "tanjiro", anchor: 0 };
   const first = runMatch(options), second = runMatch(options);
   assert.deepEqual(first, second);
@@ -54,13 +56,13 @@ test("鬼灭报告含四座次等量样本、完整角色池和包代码哈希",
     const result = spawnSync(process.execPath, [script, "--pool=demon-slayer", "--characters=tanjiro", "--games=1", "--seed=3030", `--output=${output}`], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
     const report = JSON.parse(readFileSync(output, "utf8"));
-    assert.equal(report.version, "0.3.0");
+    assert.equal(report.version, APP_VERSION);
     assert.equal(report.games, 4);
     assert.equal(report.characterPool.length, 10);
     assert.deepEqual(report.seeds.map(item => item.gamesPerCharacter), [1, 1, 1, 1]);
     assert.deepEqual(report.roles.map(item => item.anchor).sort(), [0, 1, 2, 3]);
     const hash = createHash("sha256");
-    for (const source of ["../src/engine.js", "../src/data.js", "../src/packs/one-piece.js", "../src/packs/demon-slayer.js", "../scripts/simulation.mjs"])
+    for (const source of ["../src/engine.js", "../src/data.js", "../src/bleach-data.js", "../src/packs/one-piece.js", "../src/packs/demon-slayer.js", "../src/packs/bleach.js", "../scripts/simulation.mjs"])
       hash.update(readFileSync(new URL(source, import.meta.url)));
     assert.equal(report.sourceHash, hash.digest("hex"));
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -93,8 +95,8 @@ test("招牌技统计记录声明费用，不把命中回能或防御返还扣�
   }
 });
 
-test("露琪亚白霞罚施加禁用出牌状态应计为有效招牌技", () => {
-  const match = runMatch({ seed: 20268837, pool: "mixed", characterId: "rukia", anchor: 1 });
+test("露琪亚白霞罚引爆月白应计为有效招牌技", () => {
+  const match = runMatch({ seed: 20268840, pool: "bleach", characterId: "rukia", anchor: 1 });
   const rukia = match.players.find(player => player.id === "p0");
   assert.ok(rukia.metrics.signatureDeclared >= 1);
   assert.ok(rukia.metrics.signatureEffective >= 1);

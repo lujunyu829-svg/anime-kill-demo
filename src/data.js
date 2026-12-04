@@ -1,15 +1,20 @@
+import { bleachActives, bleachCharacters, bleachPackId } from "./bleach-data.js";
+
 export const roles = {
   lord: { name: "界主", camp: "order", color: "gold", goal: "与守护者一同消灭所有破界者与独行者", reveal: "公开身份，体力上限、手牌上限与初始手牌+1" },
   loyal: { name: "守护者", camp: "order", color: "cyan", goal: "保护界主并消灭破界者与独行者", reveal: "摸2张牌，并令界主获得1点护盾" },
   rebel: { name: "破界者", camp: "chaos", color: "rose", goal: "击败界主", reveal: "摸1张牌并获得2点能量，本回合攻击距离无限" },
   lone: { name: "独行者", camp: "lone", color: "violet", goal: "成为唯一存活者，并最后击败界主", reveal: "摸2张牌并获得1点护盾" },
   azure: { name: "苍队", camp: "azure", color: "cyan", goal: "消灭绯队两名角色", reveal: "身份始终公开" },
-  crimson: { name: "绯队", camp: "crimson", color: "rose", goal: "消灭苍队两名角色", reveal: "身份始终公开" }
+  crimson: { name: "绯队", camp: "crimson", color: "rose", goal: "消灭苍队两名角色", reveal: "身份始终公开" },
+  landlord: { name: "地主", camp: "landlord", color: "gold", goal: "击败两名联军", reveal: "先手，体力上限+1，拥有专属技攻守切换" },
+  coalition: { name: "联军", camp: "coalition", color: "cyan", goal: "与联军队友联手击败地主", reveal: "身份始终公开" }
 };
 
 export const modes = [
   { id: "classic8", name: "经典军八", label: "8人 · 隐藏身份", description: "界主、守护者、破界者与独行者在信息迷雾中博弈。", playerCount: 8, roles: ["lord", "loyal", "loyal", "rebel", "rebel", "rebel", "rebel", "lone"], publicRoles: ["lord"], deckProfile: "standard144", badge: "CLASSIC", accent: "gold" },
-  { id: "ranked2v2", name: "排位 2V2", label: "4人 · 明阵营", description: "交错座次、身份公开。配合队友，率先击溃对方双人组。", playerCount: 4, roles: ["azure", "crimson", "azure", "crimson"], publicRoles: ["azure", "crimson"], deckProfile: "compact80", badge: "RANKED", accent: "cyan" }
+  { id: "ranked2v2", name: "排位 2V2", label: "4人 · 明阵营", description: "交错座次、身份公开。配合队友，率先击溃对方双人组。", playerCount: 4, roles: ["azure", "crimson", "azure", "crimson"], publicRoles: ["azure", "crimson"], deckProfile: "compact80", badge: "RANKED", accent: "cyan" },
+  { id: "landlord1v2", name: "斗地主 1V2", label: "3人 · 公开叫分", description: "选将后叫分抢地主。单人先手，可攻守切换；联军两人合力破局。", playerCount: 3, roles: ["landlord", "coalition", "coalition"], publicRoles: ["landlord", "coalition"], deckProfile: "compact80", badge: "1V2", accent: "rose" }
 ];
 
 const characterHandLimits = {
@@ -39,8 +44,7 @@ export const characters = [
   { id: "franky", name: "弗兰奇", series: "海贼王", packId: "one_piece_grand_line", pack: "伟大航路", role: "资源/防御", hp: 4, glyph: "机", color: "#4cb8d1", dream: { name: "造出梦想之船", conditionText: "每轮首次有装备进入或离开自己的装备区", awakenText: "改造工坊取得的装备可直接装备，替换下来的旧装备返回手牌。" }, skills: [{ name: "可乐能源", text: "每轮首次有装备进入或离开自己的装备区时获得1点能量。" }, { name: "钢铁之躯", text: "未装备防具时，每轮首次受到的突击伤害-1。" }], signature: { name: "弗兰奇将军", cost: 4, target: "self", text: "从弃牌堆分别选择1件武器和防具直接装备，不存在的类别改为摸1，最后获得1点护盾。", effect: "frankyGeneral" } },
   { id: "brook", name: "布鲁克", series: "海贼王", packId: "one_piece_grand_line", pack: "伟大航路", role: "控制/辅助", hp: 3, glyph: "魂", color: "#9bb6dd", dream: { name: "与拉布再会", conditionText: "每轮首次令他人摸后弃牌或获得少摸牌状态", awakenText: "首次受到致命伤害时改为保留1体力，弃置全部手牌并清空能量。" }, skills: [{ name: "黄泉寒气", text: "每回合首次以普通突击造成伤害后，令目标下回合少摸1张。" }, { name: "灵魂出窍", text: "每轮首次受到的策略伤害-1。" }], signature: { name: "鼻歌三丁·箭尾斩", cost: 4, target: "enemy", text: "造成2点伤害、需要2张防御；即使完全防御，目标仍下回合少摸1张。", effect: "arrowNotch" } },
   { id: "jinbe", name: "甚平", series: "海贼王", packId: "one_piece_grand_line", pack: "伟大航路", role: "防御", hp: 4, glyph: "海", color: "#4f8fc5", dream: { name: "促成人鱼与人类共融", conditionText: "每轮首次给予他人护盾或以侠义减少他人伤害", awakenText: "海流护航以他人为目标时无需弃牌；以自己为目标仍需弃牌。" }, skills: [{ name: "侠义", text: "每轮一次，距离1内其他角色将受到伤害时，可弃1张基础牌令伤害-1。" }, { name: "鱼人空手道", text: "拥有护盾时，发动普通突击消耗1点护盾并忽略防具；介入或替身续接不会重复消耗。" }], signature: { name: "武赖贯", cost: 4, target: "enemy", text: "对距离2以内敌方造成2点伤害、需要2张防御；命中后自己获得1点护盾。", effect: "vagabondDrill" } },
-  { id: "ichigo", name: "黑崎一护", series: "死神", role: "输出", hp: 4, glyph: "斩", color: "#e78b39", skills: [{ name: "斩月", text: "你的攻击距离+1。" }, { name: "战意", text: "每回合首次攻击被防御后摸1张牌。" }], signature: { name: "卍解", cost: 4, target: "self", text: "本回合攻击距离无限、攻击次数+1，并摸1张攻击牌。", effect: "bankai" } },
-  { id: "rukia", name: "朽木露琪亚", series: "死神", role: "控制", hp: 3, glyph: "雪", color: "#9fb9e9", skills: [{ name: "初舞·月白", text: "攻击造成伤害后，目标下回合少摸1张牌。" }, { name: "袖白雪", text: "你使用单目标策略牌时无视距离。" }], signature: { name: "白霞罚", cost: 4, target: "enemy", text: "令目标下个出牌阶段无法使用攻击和策略牌。", effect: "freeze" } },
+  ...bleachCharacters.slice(0, 2),
   { id: "tanjiro", name: "灶门炭治郎", series: "鬼灭之刃", packId: "demon_slayer_sun_moon", pack: "日轮与血月", role: "输出", hp: 4, glyph: "炭", color: "#55aa8a", skills: [{ name: "水之呼吸", text: "每轮首次普通突击被完全防御后，可弃另一张手牌，从弃牌堆取回本次突击；不返还突击次数。" }, { name: "呼吸衔接", text: "声明普通突击时可消耗呼吸态，选择伤害+1或额外需要1张防御。" }], signature: { name: "火之神神乐·圆舞", cost: 4, target: "enemy", text: "对距离2内目标发动2伤害、需要2张防御的强袭；可消耗呼吸态忽略防具。", effect: "hinokamiDance" } },
   { id: "zenitsu", name: "我妻善逸", series: "鬼灭之刃", packId: "demon_slayer_sun_moon", pack: "日轮与血月", role: "爆发", hp: 3, glyph: "雷", color: "#e8bd4d", skills: [{ name: "一之型", text: "普通突击可消耗呼吸态，无视距离且额外需要1张防御。" }, { name: "危机听觉", text: "体力不高于2时，每轮一次可将1张非响应手牌当作防御打出。" }], signature: { name: "霹雳一闪·六连", cost: 4, target: "enemy", text: "对任意其他角色发动2伤害、需要2张防御的强袭；消耗呼吸态可额外要求1张防御且不可介入。", effect: "thunderSixfold" } },
   { id: "inosuke", name: "嘴平伊之助", series: "鬼灭之刃", packId: "demon_slayer_sun_moon", pack: "日轮与血月", role: "爆发", hp: 4, glyph: "兽", color: "#6e9fc1", skills: [{ name: "兽之触觉", text: "普通突击攻击距离+1。" }, { name: "狂乱反扑", text: "每轮首次实际受他人伤害后标记来源；下次对其普通突击额外需要1张防御。" }], signature: { name: "兽之呼吸·乱裂", cost: 4, target: "enemy", text: "对距离2内目标依次发动两次各1伤害、需要1张防御的攻击；可消耗呼吸态令第二次额外需要1张防御。", effect: "beastRend" } },
@@ -54,13 +58,15 @@ export const characters = [
   { id: "gojo", name: "五条悟", series: "咒术回战", role: "防御", hp: 3, glyph: "∞", color: "#75bff2", skills: [{ name: "无下限", text: "每轮首次成为攻击目标时，攻击者须额外弃1张牌，否则攻击无效。" }], signature: { name: "虚式·茈", cost: 4, target: "enemy", text: "目标弃2张牌，否则受到1点伤害并失去装备。", effect: "hollowPurple" } },
   { id: "yuji", name: "虎杖悠仁", series: "咒术回战", role: "资源", hp: 4, glyph: "拳", color: "#e66b7c", skills: [{ name: "径庭拳", text: "每回合首次攻击命中后，目标弃1张牌。" }, { name: "不屈容器", text: "每轮首次体力降至2或以下时摸2张牌。" }], signature: { name: "黑闪", cost: 3, target: "enemy", text: "发动一次攻击；命中时伤害+1，被防御则返还2点能量。", effect: "blackFlash" } },
   { id: "mikasa", name: "三笠·阿克曼", series: "进击的巨人", role: "爆发", hp: 3, glyph: "翼", color: "#b8bac8", skills: [{ name: "阿克曼本能", text: "每轮首次需要防御时，可弃1张牌代替。" }, { name: "立体机动", text: "装备武器时攻击距离+1。" }], signature: { name: "雷枪", cost: 4, target: "enemy", text: "目标弃置所有装备，否则受到2点伤害。", effect: "thunderSpear" } },
-  { id: "armin", name: "阿尔敏·亚鲁雷特", series: "进击的巨人", role: "辅助", hp: 3, glyph: "策", color: "#e2c58c", skills: [{ name: "战术掩护", text: "每轮首次有友方受伤后，令其摸1张牌。" }], signature: { name: "超大型巨人", cost: 4, target: "self", text: "失去1点体力；所有敌方弃1张牌，所有友方摸1张牌。", effect: "colossal" } }
-].map(character => ({ ...character, handLimit: characterHandLimits[character.id] || 4 }));
+  { id: "armin", name: "阿尔敏·亚鲁雷特", series: "进击的巨人", role: "辅助", hp: 3, glyph: "策", color: "#e2c58c", skills: [{ name: "战术掩护", text: "每轮首次有友方受伤后，令其摸1张牌。" }], signature: { name: "超大型巨人", cost: 4, target: "self", text: "失去1点体力；所有敌方弃1张牌，所有友方摸1张牌。", effect: "colossal" } },
+  ...bleachCharacters.slice(2)
+].map(character => ({ ...character, handLimit: character.handLimit ?? characterHandLimits[character.id] ?? 4 }));
 
 export const characterPacks = [
   { id: "naruto_genesis", name: "忍界初阵", series: "火影忍者", description: "围绕特殊牌区、真假伏笔、装备换位、侦察锁定与行动时序展开的首个作品扩展包。", characterIds: ["naruto", "gaara", "sakura", "shikamaru", "itachi", "sasuke", "kakashi", "hinata", "jiraiya", "orochimaru"] },
   { id: "one_piece_grand_line", name: "伟大航路", series: "海贼王", description: "以梦想航迹、伙伴协作、谎言与装备改造为核心的第二个作品扩展包。", characterIds: ["luffy", "zoro", "nami", "usopp", "sanji", "chopper", "robin", "franky", "brook", "jinbe"] },
-  { id: "demon_slayer_sun_moon", name: "日轮与血月", series: "鬼灭之刃", description: "七名剑士以呼吸态衔接攻防，三名鬼以各自的血鬼术状态博弈。", characterIds: ["tanjiro", "zenitsu", "inosuke", "shinobu", "giyu", "rengoku", "mitsuri", "nezuko", "akaza", "muzan"] }
+  { id: "demon_slayer_sun_moon", name: "日轮与血月", series: "鬼灭之刃", description: "七名剑士以呼吸态衔接攻防，三名鬼以各自的血鬼术状态博弈。", characterIds: ["tanjiro", "zenitsu", "inosuke", "shinobu", "giyu", "rengoku", "mitsuri", "nezuko", "akaza", "muzan"] },
+  { id: bleachPackId, name: "灵压交锋", series: "死神", description: "以卍解、归刃和灵力能力改变攻防方式。", characterIds: bleachCharacters.map(character => character.id) }
 ];
 
 export const activeSkills = {
@@ -84,8 +90,7 @@ export const activeSkills = {
   franky: { name: "改造工坊", target: "self", cost: 1, costText: "1能量 · 弃牌堆装备", effect: "workshop", text: "从弃牌堆选择1张装备牌加入手牌；觉醒后可直接装备。" },
   brook: { name: "灵魂乐章", target: "enemy", cost: 1, costText: "1能量 · 距离2内 · 每轮一次", effect: "soulConcert", text: "每轮一次，消耗1点能量，选择一名其他角色，双方各摸1张，然后目标弃1张。" },
   jinbe: { name: "海流护航", target: "other", costText: "弃1张牌", effect: "oceanGuard", text: "弃1张牌，令任意存活角色获得1点护盾。" },
-  ichigo: { name: "月牙天冲", target: "enemy", cost: 1, costText: "1能量", effect: "getsuga", text: "对距离2以内一名敌方发动一次虚拟攻击。" },
-  rukia: { name: "初舞·月白", target: "enemy", cost: 1, costText: "1能量", effect: "firstDance", text: "令一名敌方下回合少摸1张牌。" },
+  ...bleachActives,
   tanjiro: { name: "嗅觉追迹", target: "enemy", cost: 1, costText: "1能量 · 距离2内", effect: "scentPursuit", text: "私下查看目标1张随机手牌，并公开放置破绽；下一次对其普通突击额外需要1张防御。" },
   zenitsu: { name: "蓄雷", target: "self", costText: "弃1手牌 · 结束出牌阶段", effect: "chargeThunder", text: "本回合未使用普通突击时，弃1张手牌并结束出牌阶段，获得呼吸态和1护盾。" },
 inosuke: { name: "猪突猛进", target: "enemy", cost: 1, costText: "1能量 · 距离1内", effect: "boarRush", text: "对距离1内目标发动不计次数的虚拟攻击，造成1伤害、需要1张防御。" },
@@ -115,6 +120,10 @@ const illustratedCardIds = new Set([
 export const cardArtPath = cardId => illustratedCardIds.has(cardId) ? `./assets/cards/${cardId}.webp` : null;
 
 export const tableSeatLayouts = {
+  3: {
+    1: { x: 26, y: 8 },
+    2: { x: 74, y: 8 }
+  },
   4: {
     1: { x: 13, y: 43 },
     2: { x: 50, y: 8 },
@@ -133,6 +142,57 @@ export const tableSeatLayouts = {
 
 export function tableSeatPosition(playerCount, seat) {
   return tableSeatLayouts[playerCount]?.[seat] || { x: 50, y: 10 };
+}
+
+export const landlordStanceText = "出牌阶段每回合一次，消耗1能量。进攻让本回合下一次进入响应结算的普通突击额外需要1张防御；防守立即获得1点护盾。";
+
+export function isLandlordSetup(config, humanCharacterId) {
+  const { characterIds, landlordSeat, bid } = config || {};
+  return Array.isArray(characterIds) && characterIds.length === 3 && characterIds[0] === humanCharacterId
+    && new Set(characterIds).size === 3 && characterIds.every(id => getCharacter(id))
+    && [0, 1, 2].includes(landlordSeat) && [1, 2, 3].includes(bid);
+}
+
+export function createLandlordAuction(humanCharacterId, random, characterPool = characters.map(character => character.id)) {
+  const candidates = [...new Set(characterPool)].filter(id => id !== humanCharacterId && getCharacter(id));
+  if (!getCharacter(humanCharacterId) || candidates.length < 2) throw new Error("斗地主需要三名不同角色");
+  const startSeat = Math.floor(random() * 3);
+  const characterIds = [humanCharacterId];
+  while (characterIds.length < 3) {
+    const [id] = candidates.splice(Math.floor(random() * candidates.length), 1);
+    characterIds.push(id);
+  }
+  return { characterIds, startSeat, currentSeat: startSeat, highBid: 0, highSeat: null, bidLog: [], result: null };
+}
+
+export function landlordBidOptions(auction) {
+  return auction.result ? [] : [0, ...[1, 2, 3].filter(bid => bid > auction.highBid)];
+}
+
+export function landlordStartingBonus(bid) { return 4 - bid; }
+
+export function submitLandlordBid(auction, bid) {
+  if (!landlordBidOptions(auction).includes(bid)) return false;
+  const seat = auction.currentSeat;
+  auction.bidLog.push({ seat, bid });
+  if (bid > 0) {
+    auction.highBid = bid;
+    auction.highSeat = seat;
+  }
+  if (bid === 3 || auction.bidLog.length === 3) {
+    auction.result = { characterIds: [...auction.characterIds], landlordSeat: auction.highSeat ?? auction.startSeat, bid: auction.highBid || 2 };
+    auction.currentSeat = null;
+  } else {
+    auction.currentSeat = (seat + 1) % 3;
+  }
+  return true;
+}
+
+export function chooseLandlordAiBid(auction, random) {
+  const character = getCharacter(auction.characterIds[auction.currentSeat]);
+  const maximum = /输出|爆发/.test(character.role) ? 3 : (character.hp >= 4 ? 2 : 1);
+  const lowest = auction.highBid + 1;
+  return random() < .25 || lowest > maximum ? 0 : lowest;
 }
 
 export const cardDefinitions = {
@@ -181,23 +241,26 @@ export const cardDefinitions = {
 
 export const deckProfiles = {
   standard144: {
-    attack: 31, guard: 20, heal: 11, focus: 6, overdrive: 5, adapt: 3,
-    counter: 5, memory_exchange: 3, equipment_shift: 2, tactical_relay: 3, energy_auction: 1, intervene: 3, initiative_swap: 1, limit_contract: 3,
-    dimensional_barrage: 2, rift_invasion: 2, will_duel: 2, mind_burn: 2, energy_collapse: 2,
-    causal_mark: 3, rhythm_break: 3, guardian_oath: 3, return_route: 2, delayed_cast: 3, echo_script: 3,
-    weapon: 2, piercer: 2, repeater: 2, impact_hammer: 1, armor: 2, reflector: 2, adaptive_armor: 1, limit_shield: 1, charm: 2, battery: 2, memory_core: 2, life_pendant: 1
+    attack: 34, guard: 22, heal: 12, focus: 6, overdrive: 5, adapt: 3,
+    counter: 5, tactical_relay: 3, intervene: 3, limit_contract: 3,
+    dimensional_barrage: 2, rift_invasion: 2, will_duel: 3, mind_burn: 2, energy_collapse: 3,
+    causal_mark: 3, guardian_oath: 3, return_route: 2, delayed_cast: 3, echo_script: 3,
+    weapon: 2, piercer: 2, repeater: 2, impact_hammer: 2, armor: 2, reflector: 2, adaptive_armor: 2, limit_shield: 1, charm: 2, battery: 2, memory_core: 2, life_pendant: 1
   },
   compact80: {
-    attack: 17, guard: 11, heal: 6, focus: 3, overdrive: 3, adapt: 2,
-    counter: 3, memory_exchange: 2, equipment_shift: 1, tactical_relay: 2, energy_auction: 1, intervene: 2, initiative_swap: 1, limit_contract: 1,
-    dimensional_barrage: 1, rift_invasion: 1, will_duel: 1, mind_burn: 1, energy_collapse: 1,
-    causal_mark: 2, rhythm_break: 1, guardian_oath: 2, return_route: 1, delayed_cast: 1, echo_script: 1,
+    attack: 19, guard: 12, heal: 7, focus: 3, overdrive: 3, adapt: 2,
+    counter: 4, tactical_relay: 2, intervene: 2, limit_contract: 1,
+    dimensional_barrage: 1, rift_invasion: 1, will_duel: 2, mind_burn: 1, energy_collapse: 1,
+    causal_mark: 2, guardian_oath: 2, return_route: 1, delayed_cast: 1, echo_script: 1,
     weapon: 1, piercer: 1, repeater: 1, impact_hammer: 1, armor: 1, reflector: 1, adaptive_armor: 1, limit_shield: 1, charm: 1, battery: 1, memory_core: 1, life_pendant: 1
   }
 };
 
 // 保留默认导出，便于旧的图鉴和外部调试代码平滑过渡。
 export const deckRecipe = deckProfiles.standard144;
+export const activeCardDefinitions = Object.values(cardDefinitions).filter(card =>
+  Object.values(deckProfiles).some(recipe => recipe[card.id] > 0)
+);
 
 export function getCharacter(id) { return characters.find(character => character.id === id); }
 export function getMode(id) { return modes.find(mode => mode.id === id); }

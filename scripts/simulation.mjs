@@ -2,7 +2,7 @@ import { GameEngine } from "../src/engine.js";
 import { characters, characterPacks } from "../src/data.js";
 
 export function poolIds(pool = "mixed") {
-  const packId = pool === "demon-slayer" ? "demon_slayer_sun_moon" : pool;
+  const packId = { "demon-slayer": "demon_slayer_sun_moon", bleach: "bleach_spirit_duel" }[pool] || pool;
   const ids = pool === "mixed" ? characters.map(c => c.id) : characterPacks.find(p => p.id === packId)?.characterIds;
   if (!ids?.length) throw new Error("未知角色池: " + pool);
   return ids;
@@ -25,7 +25,7 @@ function emptyMetrics() {
 function effectState(game) {
   return JSON.stringify(game.players.map(p => ({ hp: p.hp, alive: p.alive, hand: p.hand.map(c => c.uid), equipment: p.equipment, special: p.specialCards, plots: p.plots, shield: p.shield, poison: p.poison, frozenDraw: p.frozenDraw, skipOffense: p.skipOffense, attackLimit: p.attackLimit, chess: p.chessTargetId, scout: p.scoutedTargetId, bind: p.toadBindTargetId, curse: p.curseSeal, swap: p.swapMarkedId, byakugo: p.byakugoMode, breath: p.breathReady, scent: p.scentTargetId, rage: p.rageTargetId, compass: p.compassTargetId, compassDefended: p.compassDefended, bloodFlame: p.bloodFlame, bloodMark: p.bloodMarkTargetId, stillWaterGuard: p.stillWaterGuard, deadCalm: p.deadCalm, flameGuard: p.flameGuard, nezukoAid: p.nezukoAid, flags: { ...p.turnFlags, activeUsed: undefined, signatureUsed: undefined } })));
 }
-function observe(game) {
+function observe(game, firstRoundEliminated) {
   const metrics = new Map(game.players.map(p => [p.id, emptyMetrics()]));
   const wrap = (name, handler) => { const original = game[name]; game[name] = function (...args) { return handler(original.bind(this), ...args); }; };
   for (const name of ["useActiveSkill", "useSignature"]) wrap(name, (original, id, targetId, ...rest) => {
@@ -43,6 +43,7 @@ function observe(game) {
   wrap("draw", (original, id, count) => { const before = game.player(id)?.hand.length || 0, result = original(id, count); if (metrics.has(id)) metrics.get(id).drawn += Math.max(0, game.player(id).hand.length - before); return result; });
   wrap("discardRandom", (original, id, count, ...rest) => { const before = game.discard.length, result = original(id, count, ...rest); if (metrics.has(id)) metrics.get(id).discarded += Math.max(0, game.discard.length - before); return result; });
   wrap("emitOnePieceEvent", (original, event) => {
+    if (event.type === "playerEliminated" && game.round === 1) firstRoundEliminated.push(event.targetId);
     const result = original(event), row = metrics.get(event.sourceId);
     if (row) {
       if (event.type === "afterDamage") row.damage += event.amount || 0;
@@ -56,10 +57,10 @@ function observe(game) {
   });
   return metrics;
 }
-export function runMatch({ seed = 1, pool = "mixed", characterId, anchor = 0, mode = "ranked2v2", scenario = "balance" } = {}) {
+export function runMatch({ seed = 1, pool = "mixed", characterId, anchor = 0, mode = "ranked2v2", scenario = "balance", landlord, landlordBuffs } = {}) {
   const random = randomFor(seed), ids = scenario === "franky-chopper" ? ["franky", "chopper", "brook", "jinbe"] : poolIds(pool);
-  const chosen = characterId || (scenario === "franky-chopper" ? "franky" : ids[Math.floor(random() * ids.length)]);
-  const game = new GameEngine({ modeId: mode, humanCharacterId: chosen, fixedAnchorSeat: anchor, characterPool: ids, random }).setup();
+  const chosen = characterId || landlord?.characterIds[0] || (scenario === "franky-chopper" ? "franky" : ids[Math.floor(random() * ids.length)]);
+  const game = new GameEngine({ modeId: mode, humanCharacterId: chosen, fixedAnchorSeat: anchor, characterPool: ids, random, landlord, landlordBuffs }).setup();
   if (scenario === "franky-chopper") {
     for (const p of game.players) {
       if (!['p0', 'p1'].includes(p.id)) { p.alive = false; continue; }
@@ -72,7 +73,8 @@ export function runMatch({ seed = 1, pool = "mixed", characterId, anchor = 0, mo
     game.turnQueue = ["p1"]; game.currentPlayerId = "p0";
   }
   for (const p of game.players) p.human = false;
-  const metrics = observe(game), maxSteps = mode === "classic8" ? 8000 : 4000;
+  const firstRoundEliminated = [];
+  const metrics = observe(game, firstRoundEliminated), maxSteps = mode === "classic8" ? 8000 : 4000;
   let steps = 0, lateSurvivors = [];
   while (!game.winner && steps < maxSteps) {
     if (game.round >= 30 && !lateSurvivors.length) lateSurvivors = game.players.filter(p => p.alive).map(p => p.characterId);
@@ -89,7 +91,7 @@ export function runMatch({ seed = 1, pool = "mixed", characterId, anchor = 0, mo
     else if (!result.acted) game.endTurn();
     steps++;
   }
-  return { seed, pool, mode, anchor, scenario, rounds: game.round, steps, lateSurvivors, riftCollapseActive: game.riftCollapseActive, winner: game.winner?.camp || null, completed: Boolean(game.winner), residual: residualWindows(game), players: game.players.filter(p => scenario !== "franky-chopper" || ['p0', 'p1'].includes(p.id)).map(p => ({ id: p.id, characterId: p.characterId, pack: game.characterOf(p).packId, camp: game.roleOf(p).camp, alive: p.alive, win: game.winner?.camp === game.roleOf(p).camp, dreamProgress: p.dreamState?.progress || 0, awakened: Boolean(p.dreamState?.awakened), metrics: metrics.get(p.id) })) };
+  return { seed, pool, mode, anchor, scenario, rounds: game.round, steps, lateSurvivors, firstRoundEliminated, riftCollapseActive: game.riftCollapseActive, winner: game.winner?.camp || null, completed: Boolean(game.winner), residual: residualWindows(game), players: game.players.filter(p => scenario !== "franky-chopper" || ['p0', 'p1'].includes(p.id)).map(p => ({ id: p.id, characterId: p.characterId, pack: game.characterOf(p).packId, camp: game.roleOf(p).camp, alive: p.alive, win: game.winner?.camp === game.roleOf(p).camp, dreamProgress: p.dreamState?.progress || 0, awakened: Boolean(p.dreamState?.awakened), metrics: metrics.get(p.id) })) };
 }
 function percentile(values, ratio) { const ordered = [...values].sort((a, b) => a - b); return ordered[Math.floor((ordered.length - 1) * ratio)] || 0; }
 export function summarizeMatches(matches, pinnedOnly = false) {

@@ -23,8 +23,8 @@ function gameFor(id = "tanjiro") {
 }
 
 test("鬼灭包恰有十个唯一角色，数值正确且不改变牌堆", () => {
-  assert.equal(characters.length, 36);
-  assert.equal(new Set(characters.map(character => character.id)).size, 36);
+  assert.equal(characters.length, 44);
+  assert.equal(new Set(characters.map(character => character.id)).size, characters.length);
   const pack = characterPacks.find(item => item.id === "demon_slayer_sun_moon");
   assert.deepEqual([...pack.characterIds].sort(), Object.keys(demonStats).sort());
   assert.deepEqual([...poolIds(pack.id)].sort(), Object.keys(demonStats).sort());
