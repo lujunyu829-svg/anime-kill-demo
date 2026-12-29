@@ -2,12 +2,14 @@ import { GameEngine } from "./engine.js";
 import { activeSkills, activeCardDefinitions, cardArtPath, cardDefinitions, characters, chooseLandlordAiBid, createLandlordAuction, deckProfiles, landlordBidOptions, landlordStartingBonus, landlordStanceText, modes, roles, getCharacter, portraitPath, submitLandlordBid, tableSeatPosition } from "./data.js";
 import { getBleachForm, getBleachStatuses } from "./packs/bleach.js";
 import { createRandomSeed, createSeededRandom } from "./random.js";
+import { getBattleAdvice, getBattleOverview, getSkillAvailability } from "./battle-assistant.js";
 
 const $ = selector => document.querySelector(selector);
 const lobby = $("#lobby"), game = $("#game");
 const modeList = $("#modeList"), characterList = $("#characterList"), seriesFilters = $("#seriesFilters");
 const characterPreview = $("#characterPreview");
 const landlordDialog = $("#landlordDialog");
+const battleAssistantDialog = $("#battleAssistantDialog");
 const rulesDialog = $("#rulesDialog"), cardCodexDialog = $("#cardCodexDialog"), playerDetailDialog = $("#playerDetailDialog"), cardDetailDialog = $("#cardDetailDialog"), responseDialog = $("#responseDialog"), discardDialog = $("#discardDialog"), choiceDialog = $("#choiceDialog"), resultDialog = $("#resultDialog");
 
 let selectedMode = "classic8";
@@ -30,6 +32,10 @@ let inspectedCardUid = null;
 let identityPredictions = new Map();
 let previousHp = new Map();
 let openBattlePanel = null;
+let viewedAdvice = null;
+let adviceToLocate = null;
+let locatedAdvice = null;
+let assistantOpener = null;
 
 const cardTypeLabels = { basic: "基础牌", strategy: "策略牌", equipment: "装备牌" };
 const cardColorMap = { red: "#ff667f", blue: "#6ecdf2", green: "#65dda3", gold: "#f5c66a", violet: "#9d7df2", cyan: "#6be1ea", orange: "#f29a5b" };
@@ -296,6 +302,11 @@ function launchMatch(config, seed) {
 
 function returnLobby() {
   clearTimeout(aiTimer);
+  viewedAdvice = null;
+  adviceToLocate = null;
+  assistantOpener = null;
+  if (battleAssistantDialog.open) battleAssistantDialog.close();
+  clearAdviceLocation();
   if (resultDialog.open) resultDialog.close();
   if (responseDialog.open) responseDialog.close();
   if (discardDialog.open) discardDialog.close();
@@ -318,7 +329,7 @@ function returnLobby() {
 function continueFlow(delay = 520) {
   clearTimeout(aiTimer);
   if (!engine || engine.winner) return showResult();
-  if (playerDetailDialog.open || cardDetailDialog.open) return;
+  if (playerDetailDialog.open || cardDetailDialog.open || battleAssistantDialog.open) return;
   if (engine.pendingChoice) return showChoice();
   if (engine.pendingDiscard) return showDiscard();
   if (engine.pendingResponse) return showResponse();
@@ -332,7 +343,7 @@ function continueFlow(delay = 520) {
 }
 
 function runAI() {
-  if (openBattlePanel) return;
+  if (openBattlePanel || battleAssistantDialog.open || playerDetailDialog.open || cardDetailDialog.open) return;
   if (!engine || engine.winner || engine.pendingResponse || engine.pendingDiscard || engine.pendingChoice) return continueFlow();
   const current = engine.player(engine.currentPlayerId);
   if (!current || current.human) return;
@@ -347,8 +358,10 @@ function runAI() {
   }
 }
 
-function renderGame() {
+function renderGame(keepAdvice = false) {
   if (!engine) return;
+  const previousAdvice = keepAdvice ? locatedAdvice : null;
+  clearAdviceLocation();
   const inferredDamage = engine.players.map(player => ({
     playerId: player.id,
     amount: Math.max(0, (previousHp.get(player.id) ?? player.hp) - player.hp)
@@ -385,6 +398,7 @@ function renderGame() {
   renderIntel(human);
   renderLog();
   bindDynamicEvents();
+  if (previousAdvice && sameBattleAdvice(previousAdvice, readBattleAdvice())) highlightBattleAdvice(previousAdvice, false);
   if (playerDetailDialog.open && inspectedPlayerId) renderPlayerDetail(inspectedPlayerId);
   previousHp = new Map(engine.players.map(player => [player.id, player.hp]));
   playDamageEffects(damageEvents);
@@ -600,6 +614,11 @@ function renderPlayerDetail(playerId) {
     skills.push({ name: "攻守切换", icon: "势", kind: "地主专属", meta: "1 能量 · 每回合一次", text: landlordStanceText });
   }
   const statuses = playerStatusItems(player);
+  const availability = player.human ? {
+    active: getSkillAvailability(engine, player.id, "active"),
+    signature: getSkillAvailability(engine, player.id, "signature"),
+    stance: player.roleId === "landlord" ? getSkillAvailability(engine, player.id, "stance") : null
+  } : {};
   const equipmentSlots = [
     ["weapon", "武器", "刃", "攻击距离 +1"],
     ["armor", "防具", "甲", "每轮首次受到的攻击伤害 -1"],
@@ -662,42 +681,72 @@ function renderPlayerDetail(playerId) {
   </section>
   <section class="detail-section">
     <div class="detail-section-heading"><div><p class="eyebrow">ABILITY FILE</p><h3>角色技能</h3></div><small>主动技、角色特性与招牌技</small></div>
-    <div class="detail-skill-grid">${skills.map(skill => { const meta = skill.signature ? `${engine.signatureCost(player.id)} 能量 · ${targetLabels[character.signature.target] || "指定目标"}` : skill.meta; return `<article class="${skill.active ? "active" : skill.signature ? "signature" : "passive"}"><i>${skill.icon}</i><div><small>${skill.kind} · ${meta}${skill.active && player.turnFlags.activeUsed ? " · 本回合已使用" : skill.signature && player.signatureLocked > 0 ? " · 当前封存" : ""}</small><b>${skill.name}</b><p>${skill.text}</p></div></article>`; }).join("")}</div>
+    <div class="detail-skill-grid">${skills.map(skill => {
+      const meta = skill.signature ? `${engine.signatureCost(player.id)} 能量 · ${targetLabels[character.signature.target] || "指定目标"}` : skill.meta;
+      const status = skill.active ? availability.active : skill.signature ? availability.signature : skill.name === "攻守切换" ? availability.stance : null;
+      const publicUse = status ? "" : skill.active && player.turnFlags.activeUsed ? " · 本回合已使用" : skill.signature && player.signatureLocked > 0 ? " · 当前封存" : "";
+      return `<article class="${skill.active ? "active" : skill.signature ? "signature" : "passive"}"><i>${skill.icon}</i><div><small>${skill.kind} · ${meta}${publicUse}</small><b>${skill.name}</b>${skillStateMarkup(status)}<p>${skill.text}</p></div></article>`;
+    }).join("")}</div>
   </section>
   ${predictionPanel}`;
 }
 
+function skillStateMarkup(status) {
+  return status ? `<span class="skill-availability" data-skill-state="${status.state}">${status.reason}</span>` : "";
+}
+
+function setSkillControlStatus(element, status, readyText = "可发动") {
+  element.textContent = status?.state === "ready" ? readyText : status?.reason || "";
+  element.dataset.skillState = status?.state || "";
+  const reason = status?.reason || "";
+  element.dataset.compactState = status?.state === "ready" ? "可用" : status?.state === "uncertain" ? "待确认"
+    : reason.includes("能量") ? "缺能" : reason.includes("封存") ? "封存" : reason.includes("已用") ? "已用"
+      : reason.startsWith("等待") ? "等待" : status ? "受限" : "";
+}
+
 function renderIntel(human) {
   const role = engine.roleOf(human), character = engine.characterOf(human), active = engine.activeSkillOf(human.id);
+  const activeState = getSkillAvailability(engine, human.id, "active");
+  const signatureState = getSkillAvailability(engine, human.id, "signature");
+  const stanceState = human.roleId === "landlord" ? getSkillAvailability(engine, human.id, "stance") : null;
   $("#identityCard").style.setProperty("--role-color", `var(--${role.color})`);
   $("#identityCard").innerHTML = `<small>你的身份 · ${human.revealed ? "已公开" : "未公开"}</small><h3>${role.name}</h3><p>${role.goal}</p>`;
   const privatePeeks = engine.getVisibleCardPeeks(human.id).map(peek => `<article class="skill-item"><b>本轮百花缭乱</b><p>当时看到${engine.nameOf(peek.ownerId)}的【${peek.cardName}】</p></article>`).join("");
-  const landlordSkill = human.roleId === "landlord" ? `<article class="skill-item"><b>攻守切换</b><span>地主专属</span><p>${landlordStanceText}</p></article>` : "";
+  const landlordSkill = stanceState ? `<article class="skill-item"><b>攻守切换</b><span>地主专属</span>${skillStateMarkup(stanceState)}<p>${landlordStanceText}</p></article>` : "";
   const form = getBleachStatuses(engine, human.id).filter(status => status.tone === "buff" || status.label === "解冻").map(status => `<article class="skill-item"><b>${status.label}</b><p>${status.text}</p></article>`).join("");
-  $("#skillPanel").innerHTML = landlordSkill + privatePeeks + form + characterSkillEntries(character, active).map(skill => `<article class="skill-item ${skill.active ? "clickable" : ""}"><b>${skill.name}</b><span>${skill.kind} · ${skill.meta}</span><p>${skill.text}</p></article>`).join("");
+  $("#skillPanel").innerHTML = landlordSkill + privatePeeks + form + characterSkillEntries(character, active).map(skill => {
+    const state = skill.active ? activeState : skill.signature ? signatureState : null;
+    const meta = skill.signature ? `${signatureState.cost} 能量 · ${targetLabels[character.signature.target] || "指定目标"}` : skill.meta;
+    return `<article class="skill-item ${skill.active ? "clickable" : ""}"><b>${skill.name}</b><span>${skill.kind} · ${meta}</span>${skillStateMarkup(state)}<p>${skill.text}</p></article>`;
+  }).join("");
   const canAct = engine.canAct(human.id);
-  $("#activeSkillButton").disabled = !canAct || !engine.getActiveSkillTargets(human.id).length;
+  $("#activeSkillButton").disabled = activeState.state === "blocked";
   $("#activeSkillButton").classList.toggle("armed", selectingActive);
   $("#activeSkillButton").childNodes[0].textContent = "主动技 ";
   $("#activeSkillButton").title = active.name;
-  $("#activeSkillButton").setAttribute("aria-label", `主动技：${active.name}`);
-  $("#activeSkillCost").textContent = active.costText;
-  const signatureCost = engine.signatureCost(human.id);
-  $("#signatureButton").disabled = !canAct || human.signatureLocked > 0 || human.energy < signatureCost || !engine.getSignatureTargets(human.id).length;
+  $("#activeSkillButton").setAttribute("aria-label", `主动技：${active.name}，${active.costText}，${activeState.reason}`);
+  setSkillControlStatus($("#activeSkillCost"), activeState, `可发动 · ${active.costText}`);
+  const signatureCost = signatureState.cost;
+  $("#signatureButton").disabled = signatureState.state === "blocked";
   $("#signatureButton").classList.toggle("armed", selectingSignature);
   $("#signatureButton").title = character.signature.name;
-  $("#signatureButton").setAttribute("aria-label", `招牌技：${character.signature.name}，${signatureCost}能量`);
-  $("#energyCost").textContent = `${signatureCost} 能量`;
+  $("#signatureButton").setAttribute("aria-label", `招牌技：${character.signature.name}，${signatureCost}能量，${signatureState.reason}`);
+  setSkillControlStatus($("#energyCost"), signatureState, `可发动 · ${signatureCost} 能量`);
   $("#revealButton").classList.toggle("hidden", engine.mode.id === "ranked2v2" || human.roleId === "lord" || human.revealed);
   $("#revealButton").disabled = !canAct;
   const landlordButton = $("#landlordStanceButton");
   landlordButton.classList.toggle("hidden", human.roleId !== "landlord");
-  landlordButton.disabled = !engine.getLandlordStances(human.id).length;
+  landlordButton.disabled = stanceState?.state !== "ready";
+  setSkillControlStatus($("#landlordStanceState"), stanceState);
   landlordButton.classList.toggle("armed", Boolean(human.turnFlags.landlordPress));
   landlordButton.title = landlordStanceText;
   const endTurnDisabled = !canAct;
   $("#endTurnButton").disabled = endTurnDisabled;
   $("#compactEndTurnButton").disabled = endTurnDisabled;
+  const forecast = $("#discardForecast");
+  const excess = Math.max(0, human.hand.length - engine.handLimit(human.id));
+  forecast.hidden = !canAct || !excess;
+  forecast.textContent = excess ? `预计弃 ${excess} 张` : "";
 }
 
 function renderLog() {
@@ -789,7 +838,7 @@ function chooseCard(uid) {
     else if (targets.length === 1 && targets[0] === human.id) return executeCard(human.id);
     else showToast(`已选择【${card.name}】，请点击发光目标`);
   }
-  renderGame();
+  renderGame(locatedAdvice?.cardUid === uid && selectedCard === uid);
 }
 
 function getActiveTargets() {
@@ -824,7 +873,7 @@ $("#signatureButton").addEventListener("click", () => {
   if (!targets.length) return showToast("当前没有合法目标");
   selectedCard = null; selectingActive = false;
   if (targets.length === 1 && targets[0] === human.id) executeSignature(human.id);
-  else { selectingSignature = !selectingSignature; showToast(selectingSignature ? "请选择招牌技目标" : "已取消选择"); renderGame(); }
+  else { selectingSignature = !selectingSignature; showToast(selectingSignature ? "请选择招牌技目标" : "已取消选择"); renderGame(selectingSignature && locatedAdvice?.kind === "signature"); }
 });
 
 function executeSignature(targetId) {
@@ -842,7 +891,7 @@ $("#activeSkillButton").addEventListener("click", () => {
   if (!targets.length) return showToast("本回合已使用，或暂不满足发动条件");
   selectedCard = null; selectingSignature = false;
   if (targets.length === 1 && targets[0] === human.id) executeActiveSkill(human.id);
-  else { selectingActive = !selectingActive; showToast(selectingActive ? "请选择主动技目标" : "已取消选择"); renderGame(); }
+  else { selectingActive = !selectingActive; showToast(selectingActive ? "请选择主动技目标" : "已取消选择"); renderGame(selectingActive && locatedAdvice?.kind === "active"); }
 });
 
 function executeActiveSkill(targetId) {
@@ -932,6 +981,7 @@ discardDialog.addEventListener("cancel", event => event.preventDefault());
 function showChoice() {
   const pending = engine?.pendingChoice;
   if (!pending) return;
+  choiceDialog.querySelector("[data-battle-advice]").hidden = !["rescue", "massResponse"].includes(pending.decision?.kind);
   $("#choiceTitle").textContent = pending.title;
   $("#choiceCopy").textContent = pending.text || "请根据当前战局选择一项。";
   $("#choiceOptions").innerHTML = pending.options.map(option => `<button type="button" data-choice-value="${option.value}" class="choice-option"><b>${option.label}</b>${option.description ? `<span>${option.description}</span>` : ""}</button>`).join("");
@@ -954,9 +1004,10 @@ choiceDialog.addEventListener("cancel", event => event.preventDefault());
 function showResponse() {
   const response = engine.pendingResponse;
   if (!response) return;
-  const isGuard = response.type === "guard", isIntervene = ["intervene", "interveneStrategy"].includes(response.type);
+  responseDialog.querySelector("[data-battle-advice]").hidden = !["guard", "counter", "intervene", "interveneStrategy", "fleshWhipGuard"].includes(response.type);
+  const isGuard = ["guard", "fleshWhipGuard"].includes(response.type), isIntervene = ["intervene", "interveneStrategy"].includes(response.type);
   $("#responseTitle").textContent = isGuard ? "攻击即将命中" : isIntervene ? "是否强制介入？" : "策略牌即将生效";
-  $("#responseCopy").textContent = isGuard ? `${engine.nameOf(response.sourceId)}正在攻击你，需要${response.required}张防御牌。` : isIntervene ? `${engine.nameOf(response.originalTargetId)}正在成为${response.type === "interveneStrategy" ? `【${response.cardName}】` : "突击"}目标，你可以代替其承受这次结算。` : `${engine.nameOf(response.sourceId)}对你使用了【${response.cardName}】，是否打出反制？`;
+  $("#responseCopy").textContent = isGuard ? `${engine.nameOf(response.sourceId)}的${response.type === "fleshWhipGuard" ? "肉鞭乱舞" : "攻击"}需要你打出${response.required}张防御牌。` : isIntervene ? `${engine.nameOf(response.originalTargetId)}正在成为${response.type === "interveneStrategy" ? `【${response.cardName}】` : "突击"}目标，你可以代替其承受这次结算。` : `${engine.nameOf(response.sourceId)}对你使用了【${response.cardName}】，是否打出反制？`;
   $("#acceptResponse").textContent = isGuard ? `打出${response.required}张防御` : isIntervene ? "打出强制介入" : "打出反制";
   $("#declineResponse").textContent = isGuard ? "承受伤害" : isIntervene ? "不介入" : "让其生效";
   if (!responseDialog.open) responseDialog.showModal();
@@ -971,6 +1022,120 @@ function resolveResponse(useCard) {
   renderGame();
   continueFlow(500);
 }
+
+function clearAdviceLocation() {
+  locatedAdvice = null;
+  document.querySelectorAll(".battle-advice-location").forEach(item => item.classList.remove("battle-advice-location"));
+}
+
+function closeBattleReadLayer() {
+  const dialog = [playerDetailDialog, cardDetailDialog, battleAssistantDialog].find(item => item.open);
+  if (!dialog) return false;
+  dialog.close();
+  return true;
+}
+
+function readBattleAdvice() {
+  const human = engine?.players.find(item => item.human);
+  return human ? getBattleAdvice(engine, human.id) : null;
+}
+
+function sameBattleAdvice(a, b) {
+  return Boolean(a && b && JSON.stringify(a) === JSON.stringify(b));
+}
+
+function renderBattleOverview() {
+  const human = engine.players.find(item => item.human);
+  $("#battleAssistantOverview").innerHTML = getBattleOverview(engine, human.id).map(row => `
+    <button type="button" class="battle-overview-row ${row.acting ? "acting" : ""} ${row.alive ? "" : "eliminated"}" data-overview-player="${row.id}">
+      <span class="battle-overview-identity"><strong>${row.seat + 1} · ${row.name}${row.own ? "（你）" : ""}</strong><small>${row.role} · ${row.acting ? "行动中" : row.alive ? "存活" : "已退场"}</small></span>
+      <span class="battle-overview-vitals"><span>体力 ${row.hp}/${row.maxHp}</span><span>能量 ${row.energy}/${row.maxEnergy}</span><span>手牌 ${row.handCount}</span></span>
+      <span class="battle-overview-effects">
+        ${row.equipment.length ? `<span class="battle-overview-equipment">${row.equipment.join(" · ")}</span>` : ""}
+        ${row.statuses.map(status => `<span class="battle-overview-status">${status}</span>`).join("")}
+      </span>
+      <span class="battle-overview-link">详情</span>
+    </button>`).join("");
+}
+
+function openBattleAssistant(opener) {
+  if (!engine || engine.winner || battleAssistantDialog.open) return;
+  clearTimeout(aiTimer);
+  clearAdviceLocation();
+  assistantOpener = opener;
+  const adviceView = opener.hasAttribute("data-battle-advice");
+  if (adviceView && openBattlePanel) setBattlePanel(null);
+  $("#battleAssistantTitle").textContent = adviceView ? "AI 推荐" : "全场状态";
+  $("#battleAssistantAdvice").hidden = !adviceView;
+  $("#battleAssistantOverview").hidden = adviceView;
+  if (adviceView) {
+    viewedAdvice = readBattleAdvice();
+    $("#battleAdviceAction").textContent = viewedAdvice?.label || "暂无明确推荐";
+    $("#battleAdviceReason").textContent = viewedAdvice?.reason || (engine.canAct(engine.players.find(item => item.human).id) ? "可以查看技能和全场状态，再决定下一步。" : "轮到你出牌或处理常见响应时可查看建议。");
+    $("#locateBattleAdvice").hidden = !viewedAdvice;
+  } else {
+    renderBattleOverview();
+  }
+  battleAssistantDialog.showModal();
+  $("#closeBattleAssistant").focus({ preventScroll: true });
+}
+
+function highlightBattleAdvice(advice, moveFocus = true) {
+  const selector = {
+    active: "#activeSkillButton",
+    signature: "#signatureButton",
+    stance: "#landlordStanceButton",
+    end: $("#compactEndTurnButton").getClientRects().length ? "#compactEndTurnButton" : "#endTurnButton",
+    response: advice.useCard ? "#acceptResponse" : "#declineResponse"
+  }[advice.kind];
+  const control = advice.kind === "card" ? $(`[data-card="${CSS.escape(advice.cardUid)}"]`)
+    : advice.kind === "choice" ? $(`#choiceOptions [data-choice-value="${CSS.escape(advice.choiceValue)}"]`)
+      : $(selector);
+  if (!control || control.disabled) return;
+  locatedAdvice = advice;
+  control.classList.add("battle-advice-location");
+  if (advice.targetId && !["response", "choice"].includes(advice.kind)) {
+    $(`#game [data-player="${CSS.escape(advice.targetId)}"]`)?.classList.add("battle-advice-location");
+  }
+  if (moveFocus) {
+    control.scrollIntoView({ block: "nearest", inline: "nearest" });
+    control.focus({ preventScroll: true });
+  }
+}
+
+document.querySelectorAll("[data-battle-advice], [data-battle-overview]").forEach(button => {
+  button.hidden = button.matches("#choiceDialog [data-battle-advice]");
+  button.addEventListener("click", () => openBattleAssistant(button));
+});
+$("#battleAssistantOverview").addEventListener("click", event => {
+  const row = event.target.closest("[data-overview-player]");
+  if (!row) return;
+  row.focus({ preventScroll: true });
+  openPlayerDetail(row.dataset.overviewPlayer);
+});
+$("#locateBattleAdvice").addEventListener("click", () => {
+  const current = readBattleAdvice();
+  if (!sameBattleAdvice(current, viewedAdvice)) {
+    viewedAdvice = null;
+    $("#battleAdviceAction").textContent = "这条建议已过期";
+    $("#battleAdviceReason").textContent = "请关闭后重新查看当前局面的推荐。";
+    $("#locateBattleAdvice").hidden = true;
+    return;
+  }
+  adviceToLocate = current;
+  battleAssistantDialog.close();
+});
+battleAssistantDialog.addEventListener("close", () => {
+  if (battleAssistantDialog.open) return;
+  const locate = adviceToLocate;
+  adviceToLocate = null;
+  viewedAdvice = null;
+  assistantOpener?.focus({ preventScroll: true });
+  assistantOpener = null;
+  if (!engine || engine.winner) return;
+  if (locate && sameBattleAdvice(locate, readBattleAdvice())) highlightBattleAdvice(locate);
+  if (!responseDialog.open && !choiceDialog.open && !discardDialog.open) continueFlow(320);
+});
 
 function showResult() {
   if (!engine?.winner || resultDialog.open) return;
@@ -1038,6 +1203,10 @@ for (const { id, toggle, close } of battlePanels) {
 $("#intelScrim").addEventListener("click", closeBattlePanel);
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
+  if (closeBattleReadLayer()) {
+    event.preventDefault();
+    return;
+  }
   const dialog = document.activeElement?.closest("dialog[open]") || $("dialog[open]");
   if ([responseDialog, discardDialog, choiceDialog].includes(dialog) || (!dialog && closeBattlePanel())) {
     event.preventDefault();

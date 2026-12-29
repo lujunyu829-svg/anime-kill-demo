@@ -9,7 +9,7 @@ const outputDir = path.join(root, "dist");
 const stripImports = source => source.replace(/^import .*?;\r?\n/gm, "");
 const stripExports = source => source.replace(/^export\s+/gm, "");
 
-const [bleachDataSource, dataSource, randomSource, onePieceSource, demonSlayerSource, bleachSource, engineSource, appSource] = await Promise.all([
+const [bleachDataSource, dataSource, randomSource, onePieceSource, demonSlayerSource, bleachSource, engineSource, assistantSource, appSource] = await Promise.all([
   readFile(path.join(sourceDir, "bleach-data.js"), "utf8"),
   readFile(path.join(sourceDir, "data.js"), "utf8"),
   readFile(path.join(sourceDir, "random.js"), "utf8"),
@@ -17,6 +17,7 @@ const [bleachDataSource, dataSource, randomSource, onePieceSource, demonSlayerSo
   readFile(path.join(sourceDir, "packs", "demon-slayer.js"), "utf8"),
   readFile(path.join(sourceDir, "packs", "bleach.js"), "utf8"),
   readFile(path.join(sourceDir, "engine.js"), "utf8"),
+  readFile(path.join(sourceDir, "battle-assistant.js"), "utf8"),
   readFile(path.join(sourceDir, "app.js"), "utf8")
 ]);
 
@@ -40,6 +41,8 @@ ${stripExports(stripImports(demonSlayerSource))}
 ${stripExports(stripImports(bleachSource))}
 
 ${stripExports(stripImports(engineSource))}
+
+${stripExports(stripImports(assistantSource))}
 
 ${stripExports(stripImports(appSource))}
 })();

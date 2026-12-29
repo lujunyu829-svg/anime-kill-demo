@@ -45,8 +45,11 @@
         <div class="mobile-action-buttons">
           <button id="logToggle" class="ghost-button small" type="button" aria-controls="timelinePanel" aria-expanded="false">记录</button>
           <button id="intelToggle" class="ghost-button small mobile-panel-toggle" type="button" aria-controls="intelPanel" aria-expanded="false">技能</button>
+          <button id="battleAdviceButton" class="ghost-button small battle-assist-entry" type="button" aria-label="AI 推荐" aria-haspopup="dialog" data-battle-advice hidden><span class="assist-long-label">AI </span>推荐</button>
+          <button id="battleOverviewButton" class="ghost-button small battle-assist-entry" type="button" aria-label="全场状态" aria-haspopup="dialog" data-battle-overview hidden><span class="assist-long-label">全场</span>状态</button>
           <div id="battleToolbar" class="battle-toolbar" role="group" aria-label="战斗操作"></div>
           <button id="compactEndTurnButton" class="primary-button compact-end-turn" type="button">结束回合</button>
+          <span id="discardForecast" class="discard-forecast" aria-live="polite" hidden></span>
         </div>
         <div class="header-actions">
           <button id="gameRulesButton" class="ghost-button small">规则</button>
@@ -79,7 +82,7 @@
           <div class="control-stack">
             <button id="activeSkillButton" class="action-button active-skill">发动主动技 <span id="activeSkillCost">每回合一次</span></button>
             <button id="signatureButton" class="action-button signature">释放招牌技 <span id="energyCost">4 能量</span></button>
-            <button id="landlordStanceButton" class="action-button landlord-stance hidden" type="button">攻守切换</button>
+            <button id="landlordStanceButton" class="action-button landlord-stance hidden" type="button">攻守切换 <span id="landlordStanceState" class="stance-availability"></span></button>
             <button id="revealButton" class="action-button">显露身份</button>
             <button id="endTurnButton" class="primary-button full">结束回合</button>
           </div>
@@ -145,12 +148,17 @@
 
   <dialog id="responseDialog" class="modal response-modal">
     <p class="eyebrow">REACTION WINDOW</p><h2 id="responseTitle">是否响应？</h2><p id="responseCopy"></p>
+    <div class="battle-assist-links">
+      <button class="ghost-button small battle-assist-entry" type="button" aria-haspopup="dialog" data-battle-advice hidden>AI 推荐</button>
+      <button class="ghost-button small battle-assist-entry" type="button" aria-haspopup="dialog" data-battle-overview hidden>全场状态</button>
+    </div>
     <div class="response-actions"><button id="declineResponse" class="ghost-button">承受效果</button><button id="acceptResponse" class="primary-button">打出防御</button></div>
   </dialog>
 
   <dialog id="discardDialog" class="modal discard-modal">
     <p class="eyebrow">DISCARD PHASE</p><h2>请选择弃牌</h2>
     <p id="discardReason" class="discard-reason"></p>
+    <div class="battle-assist-links"><button class="ghost-button small battle-assist-entry" type="button" aria-haspopup="dialog" data-battle-overview hidden>全场状态</button></div>
     <div id="discardCardList" class="discard-card-list"></div>
     <div class="discard-footer"><span id="discardProgress">已选 0/0</span><button id="confirmDiscard" class="primary-button" disabled>确认弃置</button></div>
   </dialog>
@@ -158,7 +166,24 @@
   <dialog id="choiceDialog" class="modal choice-modal">
     <p class="eyebrow">TACTICAL DECISION</p><h2 id="choiceTitle">请选择</h2>
     <p id="choiceCopy" class="choice-copy"></p>
+    <div class="battle-assist-links">
+      <button class="ghost-button small battle-assist-entry" type="button" aria-haspopup="dialog" data-battle-advice hidden>AI 推荐</button>
+      <button class="ghost-button small battle-assist-entry" type="button" aria-haspopup="dialog" data-battle-overview hidden>全场状态</button>
+    </div>
     <div id="choiceOptions" class="choice-options"></div>
+  </dialog>
+
+  <dialog id="battleAssistantDialog" class="modal battle-assistant-modal" aria-labelledby="battleAssistantTitle">
+    <header class="battle-assistant-heading">
+      <h2 id="battleAssistantTitle">全场状态</h2>
+      <button id="closeBattleAssistant" class="icon-button" type="button" aria-label="关闭对战助手" data-close="battleAssistantDialog">×</button>
+    </header>
+    <div id="battleAssistantOverview" class="battle-overview-list" hidden></div>
+    <section id="battleAssistantAdvice" class="battle-advice" hidden>
+      <h3 id="battleAdviceAction"></h3>
+      <p id="battleAdviceReason"></p>
+      <button id="locateBattleAdvice" class="primary-button" type="button">定位</button>
+    </section>
   </dialog>
 
   <dialog id="resultDialog" class="modal result-modal">

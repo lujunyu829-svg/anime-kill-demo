@@ -59,7 +59,7 @@ await writeFile(variablesPath, variables, "utf8");
 const appGradlePath = path.join(androidDir, "app", "build.gradle");
 let appGradle = await readFile(appGradlePath, "utf8");
 appGradle = appGradle
-  .replace(/versionCode\s+\d+/, "versionCode 5")
+  .replace(/versionCode\s+\d+/, "versionCode 6")
   .replace(/versionName\s+"[^"]+"/, `versionName "${APP_VERSION}"`);
 await writeFile(appGradlePath, appGradle, "utf8");
 

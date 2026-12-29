@@ -375,3 +375,54 @@ button { font:inherit; }
   max-width: calc(100% - 2px);
   bottom: 1px;
 }
+
+/* The old rule bundles share this page and leave the assistant controls hidden. */
+.battle-assist-entry[hidden], .discard-forecast[hidden], .battle-assistant-modal [hidden] { display:none; }
+.battle-hud-ready .game-header .battle-assist-entry { min-width:44px; min-height:36px; padding:6px 10px; white-space:nowrap; }
+.battle-hud-ready .mobile-action-buttons { position:relative; }
+.discard-forecast { position:absolute; z-index:2; inset-inline-end:0; top:100%; padding:3px 7px; border:1px solid var(--line); border-radius:6px; color:var(--gold); background:#15192b; font-size:11px; white-space:nowrap; pointer-events:none; }
+.battle-assist-links { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.battle-assist-links:has(button:not([hidden])) { margin-block:8px; }
+.battle-assist-links button { min-width:44px; min-height:32px; }
+.battle-assistant-modal { width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 16px); overflow:auto; padding:16px; }
+.battle-assistant-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+.battle-assistant-heading h2 { margin:0; }
+.battle-assistant-heading button { flex:none; }
+.battle-advice { padding:12px 4px 4px; }
+.battle-advice h3 { color:var(--cyan); font-size:18px; margin:0; }
+.battle-advice p { font-size:14px; line-height:1.6; color:#d5d8e5; }
+.battle-advice button { min-height:36px; }
+.battle-overview-list { display:grid; gap:7px; }
+.battle-overview-row { display:grid; grid-template-columns:minmax(122px,1.15fr) minmax(109px,1fr) minmax(0,1.8fr) auto; align-items:center; gap:8px; width:100%; padding:9px; border:1px solid var(--line); border-radius:8px; background:#12182a; color:var(--text); text-align:left; cursor:pointer; }
+.battle-overview-row.acting { border-color:var(--cyan); }
+.battle-overview-row.eliminated { opacity:.6; }
+.battle-overview-identity { display:grid; gap:4px; font-size:14px; }
+.battle-overview-identity small { font-size:11px; color:#b7bfd0; }
+.battle-overview-vitals,.battle-overview-effects { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-size:12px; }
+.battle-overview-status { background:#252d48; padding:2px 5px; border-radius:5px; color:#e0e4f0; }
+.battle-overview-equipment { flex-basis:100%; color:var(--gold); }
+.battle-overview-link { color:var(--cyan); font-size:12px; }
+.battle-advice-location { outline:2px solid var(--gold) !important; outline-offset:-2px; box-shadow:0 0 0 2px #eabf664d; }
+.skill-availability { display:inline-block; margin-block:4px; font-size:12px; }
+[data-skill-state="ready"], .battle-hud-ready .skill-item .skill-availability[data-skill-state="ready"] { color:var(--cyan); }
+[data-skill-state="blocked"], [data-skill-state="uncertain"] { color:var(--gold); }
+.battle-hud-ready .action-button:disabled:has([data-skill-state="blocked"]) { opacity:.8; }
+.stance-availability:empty { display:none; }
+
+@media (max-width:1000px) {
+  .assist-long-label { display:none; }
+  .battle-hud-ready .action-button span[data-skill-state] { display:inline; font-size:0; }
+  .battle-hud-ready .action-button span[data-skill-state]::after { content:attr(data-compact-state); font-size:9px; }
+  .battle-hud-ready .game-header .battle-assist-entry { min-height:32px; padding-inline:6px; }
+}
+@media (max-width:700px) and (orientation:landscape) {
+  .battle-hud-ready .mobile-action-buttons,.battle-hud-ready .battle-toolbar,.battle-hud-ready .control-stack { gap:4px; }
+  .battle-hud-ready .control-stack .action-button { gap:3px; padding-inline:5px; }
+  .battle-assistant-modal { padding:12px; }
+}
+@media (max-width:560px) and (orientation:portrait) {
+  .battle-hud-ready .game-header { grid-template-columns:auto minmax(0,1fr) repeat(4,auto); }
+  .battle-overview-row { grid-template-columns:minmax(0,1fr) minmax(100px,1fr) auto; }
+  .battle-overview-effects { grid-column:span 2; }
+  .battle-overview-link { grid-column:3; grid-row:1; }
+}

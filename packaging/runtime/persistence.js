@@ -5,7 +5,7 @@ export { createRandomSeed, createSeededRandom } from "../../src/random.js";
 
 export const SAVE_KEY = "anime-kill.saved-match.v2";
 export const SAVE_SCHEMA_VERSION = 2;
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.5.1";
 
 export function defaultSaveStorage() {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -147,7 +147,7 @@ export function inspectSavedMatch(storage = defaultSaveStorage()) {
     const save = JSON.parse(raw);
     if (save.schemaVersion !== SAVE_SCHEMA_VERSION) throw new Error("存档版本与当前应用不兼容");
     if (save.appVersion === "0.3.0") throw new Error("v0.3.0 的牌堆规则与当前版本不兼容。你可以选择放弃存档，再开始新对局。");
-    if (save.appVersion !== APP_VERSION) throw new Error("存档版本与当前应用不兼容");
+    if (![APP_VERSION, "0.5.0"].includes(save.appVersion)) throw new Error("存档版本与当前应用不兼容");
     if (!save.config?.modeId || !save.config?.humanCharacterId || !Number.isFinite(save.seed) || !Array.isArray(save.commands)) throw new Error("存档内容不完整");
     if (save.config.modeId === "landlord1v2" && !isLandlordSetup(save.config.landlord, save.config.humanCharacterId)) throw new Error("斗地主存档缺少有效的叫分结果");
     return { exists: true, valid: true, save };

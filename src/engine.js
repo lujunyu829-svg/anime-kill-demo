@@ -621,7 +621,7 @@ export class GameEngine {
     this.triggerTacticalForesight(ownerId, null, "伏笔被移除");
   }
 
-  requestChoice(playerId, { title = "请选择", text = "", options = [], onResolve = null, aiChoice = null } = {}) {
+  requestChoice(playerId, { title = "请选择", text = "", options = [], onResolve = null, aiChoice = null, decision = null } = {}) {
     if (this.winner) return { ok: true, pending: false };
     const player = this.player(playerId);
     const cardContext = this.activeCardContext;
@@ -641,6 +641,7 @@ export class GameEngine {
       return { ok: true, pending: false, value: chosen.value };
     }
     this.pendingChoice = { id: ++this.choicePromptId, playerId, title, text, options: available.map(option => ({ value: option.value, label: option.label, description: option.description || "" })) };
+    if (decision) this.pendingChoice.decision = decision;
     this.pendingChoiceResolver = resolve;
     return { ok: true, pending: true };
   }
@@ -1348,6 +1349,7 @@ export class GameEngine {
         : options.some(option => option.value === "counter") && (target.hp <= 1 || !this.aiIsAlly(targetId, sourceId)) ? "counter" : "take";
       return this.requestChoice(targetId, {
         title: `${card.name} · 响应 ${index + 1}/${total}`,
+        decision: { kind: "massResponse" },
         text: `${this.nameOf(sourceId)}发动【${card.name}】，${this.nameOf(targetId)}须打出${responseLabel}，否则受到1点策略伤害。`,
         options,
         aiChoice,
@@ -2127,7 +2129,7 @@ export class GameEngine {
       this.beginAttack({ ...payload, targetId: candidate.id, skipIntervene: true, redirected: true, onComplete: () => { if (prior) prior(); if (candidate.alive) this.draw(candidate.id, 1); } });
     };
     if (candidate.human) {
-      this.pendingResponse = { type: "intervene", sourceId, targetId: candidate.id, originalTargetId: targetId, cardName: "强制介入", required: 1, onDecision: perform };
+      this.pendingResponse = { type: "intervene", sourceId, targetId: candidate.id, originalTargetId: targetId, cardName: "强制介入", required: 1, declaredDamage: payload.damage, onDecision: perform };
       return { ok: true, pending: true };
     }
     perform(true);
@@ -2535,6 +2537,7 @@ export class GameEngine {
     if (!valid.length || (!rescuer.human && rescuerId !== state.targetId && !this.aiIsAlly(rescuerId, state.targetId))) return this.continueRescue({ ...state, index: state.index + 1 });
     return this.requestChoice(rescuerId, {
       title: `救援${this.nameOf(target)}`,
+      decision: { kind: "rescue", targetId: state.targetId },
       text: `${this.nameOf(target)}当前体力为${target.hp}，须回复至至少1点。`,
       options: [{ value: "pass", label: "放弃救援" }, ...valid.map(card => ({ value: card.uid, label: `打出【${card.name}】` }))],
       aiChoice: valid[0]?.uid || "pass",

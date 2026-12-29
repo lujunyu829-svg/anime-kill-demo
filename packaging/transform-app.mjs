@@ -101,8 +101,10 @@ function continueFlow(delay = 520) {`, "命令日志入口");
   source = replaceOnce(source, "  else if (predictionRoleIds.includes(roleId)) identityPredictions.set(player.id, roleId);", "  else if (predictionRoleIds.includes(roleId)) identityPredictions.set(player.id, roleId);\n  saveUiState();", "身份预测存档");
   source = replaceOnce(source, "  $(\"#resultCopy\").textContent = `${engine.winner.label} · 对局进行至第 ${engine.round} 轮。`;", "  $(\"#resultCopy\").textContent = `${engine.winner.label} · 对局进行至第 ${engine.round} 轮。`;\n  gameSession?.clear();", "结束后清理存档");
   source = replaceOnce(source, "function showToast(message) {", `function closeTopLayerOrNavigateBack() {
-  const openDialog = [...document.querySelectorAll("dialog[open]")].pop();
-  if (openDialog && ![responseDialog, discardDialog, choiceDialog].includes(openDialog)) { openDialog.close(); return true; }
+  if (closeBattleReadLayer()) return true;
+  const openDialog = document.activeElement?.closest("dialog[open]") || [...document.querySelectorAll("dialog[open]")].pop();
+  if ([responseDialog, discardDialog, choiceDialog].includes(openDialog)) return true;
+  if (openDialog) { openDialog.close(); return true; }
   if (closeBattlePanel()) return true;
   if (!game.classList.contains("hidden")) { returnLobby(); return true; }
   return false;
