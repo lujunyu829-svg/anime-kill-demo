@@ -54,6 +54,10 @@ $("#discardSaveButton").addEventListener("click", () => {
     lastMode = { ...restored.save.config };
     selectedMode = lastMode.modeId;
     selectedCharacter = lastMode.humanCharacterId;
+    if (engine.raid) {
+      selectedBoss = engine.raid.boss.id;
+      selectedDifficulty = engine.raid.level.id;
+    }
     identityPredictions = new Map(restored.save.ui?.identityPredictions || []);
     previousHp = new Map(engine.players.map(player => [player.id, player.hp]));
     selectedCard = null; selectingSignature = false; selectingActive = false;
@@ -103,14 +107,14 @@ function continueFlow(delay = 520) {`, "命令日志入口");
   source = replaceOnce(source, "function showToast(message) {", `function closeTopLayerOrNavigateBack() {
   if (closeBattleReadLayer()) return true;
   const openDialog = document.activeElement?.closest("dialog[open]") || [...document.querySelectorAll("dialog[open]")].pop();
-  if ([responseDialog, discardDialog, choiceDialog].includes(openDialog)) return true;
+  if ([responseDialog, discardDialog, choiceDialog, document.querySelector('#resultDialog')].includes(openDialog)) return true;
   if (openDialog) { openDialog.close(); return true; }
   if (closeBattlePanel()) return true;
   if (!game.classList.contains("hidden")) { returnLobby(); return true; }
   return false;
 }
 
-if (Capacitor.isNativePlatform()) {
+if (Capacitor.getPlatform() === "android") {
   CapacitorApp.addListener("backButton", () => {
     if (!closeTopLayerOrNavigateBack()) CapacitorApp.exitApp();
   });

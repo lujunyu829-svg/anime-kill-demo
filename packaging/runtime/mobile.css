@@ -32,7 +32,7 @@ html.native-android.native-landscape .seat-hp i{font-size:8px}
 html.native-android.native-landscape .energy-bar{margin-top:1px}
 html.native-android.native-landscape .equipment-mini{display:none}
 html.native-android.native-landscape .player-detail-button{right:4px;bottom:3px;min-width:23px;height:14px;padding:0 3px;font-size:6px}
-html.native-android.native-landscape .turn-badge,html.native-android.native-landscape .target-badge{font-size:6px;padding:2px 5px}
+html.native-android.native-landscape .turn-badge,html.native-android.native-landscape .target-badge{font-size:10px;padding:2px 4px}
 html.native-android.native-landscape .arena-center{top:31%;width:26%;transform:translate(-50%,-50%) scale(.78)}
 html.native-android.native-landscape .orbit-one{height:230px}
 html.native-android.native-landscape .orbit-two{height:160px}

@@ -14,6 +14,7 @@
       <nav class="topbar">
         <div class="brand"><span class="brand-mark">界</span><span>动漫杀</span><small>TACTICAL DEMO</small></div>
         <div class="topbar-actions">
+          <button id="profileButton" type="button" class="ghost-button" aria-haspopup="dialog" hidden>个人档案</button>
           <button id="cardCodexButton" class="ghost-button" type="button">卡牌图鉴</button>
           <button id="rulesButton" class="ghost-button">玩法说明</button>
         </div>
@@ -26,6 +27,7 @@
       <section class="lobby-panel">
         <div class="section-heading"><span>01</span><div><h2>选择模式</h2><p>选择对战方式与阵营规则</p></div></div>
         <div id="modeList" class="mode-list"></div>
+        <section id="raidSetup" class="raid-setup" aria-label="次元讨伐设置" hidden></section>
         <div class="section-heading character-heading"><span>02</span><div><h2>选择角色</h2><p>悬停预览技能 · 点击选择出战角色</p></div></div>
         <div id="seriesFilters" class="series-filters" aria-label="按漫画作品筛选角色"></div>
         <div id="characterList" class="character-list"></div>
@@ -70,6 +72,12 @@
             <div class="turn-sigil"><span id="turnMark">界</span></div>
             <p id="turnOwner">等待对局</p><small id="turnHint">选择模式后开始</small>
             <div class="deck-status"><span>牌堆 <b id="deckCount">0</b></span><i></i><span>弃牌 <b id="discardCount">0</b></span></div>
+            <div class="table-tools" hidden>
+              <button id="sortHand" aria-pressed="false" title="按基础、策略、装备整理手牌">理牌</button>
+              <button id="aiSpeed" title="切换 AI 行动速度">AI 1×</button>
+              <button id="previewButton" hidden>预览</button>
+              <button id="cancelTarget" hidden>取消</button>
+            </div>
             <span id="landlordAttackQuota" class="attack-quota hidden" aria-live="polite"></span>
           </div>
           <div id="playerArea" class="player-area"></div>
@@ -102,13 +110,14 @@
       <article><b>03</b><h3>响应与重伤</h3><p>受到突击时可打出防御。体力降至0后先进入重伤，存活角色可依座次打出恢复救援；无人救援才退场。</p></article>
       <article><b>04</b><h3>获得能量</h3><p>能量初始为0、上限为4。进入自己的回合时获得1点；每轮首次实际造成伤害、每轮首次实际受到伤害时，各获得1点。【蓄能】、【能量核心】及部分身份或角色技能也能补充能量，超出上限的部分不保留。</p></article>
       <article><b>05</b><h3>释放招牌技</h3><p>自己的出牌阶段中，能量达到技能标注消耗且存在合法目标时即可发动，并立即扣除。多数招牌技消耗4点，虎杖的【黑闪】消耗3点；部分主动技也会消耗1点。能否再次发动取决于剩余能量和合法目标，返还能量以技能说明为准。</p></article>
-      <article><b>06</b><h3>取胜</h3><p>军八依身份达成目标；2V2则消灭对方两名角色。</p></article>
+      <article><b>06</b><h3>取胜</h3><p>军八依据身份目标取胜，2V2 消灭敌方全队，斗地主击败敌方阵营，次元讨伐击败首领。</p></article>
       <article><b>07</b><h3>策略与伏笔</h3><p>即时策略在生效前只开启一次反制窗口，反制不能继续嵌套。次元弹幕与裂隙侵袭按座次逐人响应，反制只免除对自己的效果；意志对决中的突击属于响应，不消耗回合次数。每名角色最多同时保留2张不同名伏笔，不限制每回合布置次数；满槽后可选择替换旧伏笔。对手只能看到设置者、目标、数量和统一牌背。</p></article>
       <article><b>08</b><h3>双牌堆</h3><p id="deckRulesCopy">军八使用37种、144张的标准牌堆；2V2使用相同37种牌的80张精简牌堆。其中包含6种基础牌、19种策略牌与12种装备牌。</p></article>
       <article><b>09</b><h3>忍界初阵</h3><p>火影忍者扩展包含10名角色。樱点击【百豪印】后可选择继续蓄印或主动解放：基础牌回复并强化攻击，策略牌净化并摸牌，装备牌转化为护盾。鼬布置的任意虚假伏笔都可供【乌鸦替身】消耗；幻象未被反制时还能强化对目标的攻击，【月读】封存手牌后会造成伤害。佐助围绕装备换位建立追猎，鹿丸与雏田的控制成功后也拥有伤害出口；自来也通过蛤蟆束缚、仙术印与五右卫门完成爆发。</p></article>
       <article><b>10</b><h3>伟大航路</h3><p>海贼王扩展包含10名角色。每名角色拥有公开的“梦想航迹”：每轮首次满足角色条件时推进1点，达到3点立即觉醒。路飞以二档和五档换取爆发，索隆的阿修罗会在觉醒后降低消耗；娜美通过航海术整理牌堆，乌索普暗置“谎言”制造心理博弈，山治与乔巴联动回复，罗宾查看并封存手牌，弗兰奇改造装备，布鲁克拥有一次灵魂复起，甚平用护航和侠义减伤。梦想进度、觉醒状态和谎言数量会在角色详情与战场席位中显示。排位2V2第一轮首行动玩家只摸1张牌；第40轮起进入“裂隙收束”，每名角色回合结束失去1点体力，该损失绕过护盾、防具与减伤但允许正常救援。</p></article>
 <article><b>11</b><h3>日轮与血月</h3><p>鬼灭之刃扩展包含七名剑士与三名鬼。剑士每轮首次以普通突击造成实际体力损失，或支付足额防御完全防住普通突击时，获得公开的“呼吸态”；可按角色技能强化一次行动，最晚在下次自己的回合结束时消失。义勇的静水护形每回合限一次、无需能量，可保护距离2内队友。鬼使用各自的血鬼术状态：祢豆子积累爆血印，猗窝座公开罗针目标，无惨公开血印目标。战场徽记显示状态，点击角色“详情”可查看来源和效果；炭治郎嗅觉私查的手牌名称只有炭治郎本人可见。</p></article>
       <article id="landlordRules" hidden><b>12</b><h3>斗地主 1V2</h3><p>选将后依次公开叫分。最高分成为地主；全员过牌则起叫席按2分成为地主。地主先手、体力上限+1，叫1/2/3分分别多拿3/2/1张起手牌，首回合至多摸1张。地主可每回合花1能量选择进攻或防守。地主退场时联军获胜，两名联军都退场时地主获胜。本模式使用80张精简牌堆。</p><p id="landlordBuffRules" hidden>地主从首回合起每回合可使用两张普通突击。从自己的第二个回合起，地主每回合额外摸一张牌。</p></article>
+      <article id="raidRules" hidden><b>14</b><h3>次元讨伐</h3><p>你与两名随机 AI 队友共用 144 张标准牌堆。默认队员先行动，首领最后出招，双方距离视为 1。队员可互救，击败首领即获胜，全队退场才失败。</p><p>每轮开始锁定招式与目标。体力剩余不超过 2/3 或第 5 轮进入第二阶段，不超过 1/3 或第 9 轮进入第三阶段。点击战场预告查看技能。首领用手牌响应，预告招式属于技能攻击，不能强制介入。</p><p>困难额外增加 2 体力和 1 伤害，极限额外增加 4 体力、1 伤害和 1 防御需求。普通从第 9 轮起也增加 1 伤害。</p></article>
       <article id="bleachRules" hidden><b>13</b><h3>死神 · 灵压交锋</h3><p>通过招牌技发动卍解、归刃或解放。部分状态持续到自己下个回合，部分消耗次数或改变可用主动技。解放期间可在席位、行动栏及角色详情查看状态。角色技能发动的攻击独立结算；应变化为突击占用普通突击次数。</p></article>
     </div>
   </dialog>
@@ -186,8 +195,31 @@
     </section>
   </dialog>
 
+  <dialog id="profileDialog" class="modal records-modal" aria-labelledby="profileHeading">
+    <header class="record-top">
+      <h2 id="profileHeading">个人档案</h2>
+      <button class="icon-button" data-close="profileDialog" aria-label="关闭个人档案">×</button>
+    </header>
+    <nav class="record-nav">
+      <button data-profile-tab="overview">战绩总览</button>
+      <button data-profile-tab="history">最近 50 局</button>
+      <select aria-label="按模式筛选"></select>
+    </nav>
+    <section id="profileContent"></section>
+    <footer class="record-foot">仅保存在当前设备的本地存储中<button class="ghost-button small" id="resetProfile">清空档案</button></footer>
+  </dialog>
+
+  <dialog id="previewDialog" class="modal records-modal" aria-labelledby="previewTitle">
+    <header class="record-top"><h2 id="previewTitle">突击预览</h2>
+      <button class="icon-button" data-close="previewDialog" aria-label="关闭预览">×</button>
+    </header>
+    <p>按当前公开状态估算。假设目标不出防御，未计入暗牌、额外选择、随机效果或目标转移。</p>
+    <div id="strikeList"></div>
+  </dialog>
+
   <dialog id="resultDialog" class="modal result-modal">
     <div id="resultIcon" class="result-icon">胜</div><p class="eyebrow">BATTLE RESULT</p><h2 id="resultTitle">对局结束</h2><p id="resultCopy"></p>
+    <div id="resultReport"></div>
     <div class="result-actions"><button id="resultLobby" class="ghost-button">返回大厅</button><button id="rematchButton" class="primary-button">再来一局</button></div>
   </dialog>
 

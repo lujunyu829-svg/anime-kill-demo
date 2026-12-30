@@ -1,3 +1,5 @@
+import { raidSetup, planRaid, raidStep } from "./raid.js";
+import { newMatchStats, trackMatchEvent } from "./match-record.js";
 import { activeSkills, cardDefinitions, characters, deckProfiles, getCharacter, getMode, isLandlordSetup, landlordStartingBonus, roles } from "./data.js";
 import { handleOnePieceEvent, initializeOnePieceState, isOnePieceCharacter, getOnePieceActiveTargets, useOnePieceActive, getOnePieceSignatureTargets, useOnePieceSignature, signatureCost as onePieceSignatureCost } from "./packs/one-piece.js";
 import { handleDemonSlayerEvent, initializeDemonSlayerState, isDemonSlayerCharacter, getDemonSlayerActiveTargets, useDemonSlayerActive, getDemonSlayerSignatureTargets, useDemonSlayerSignature, gainBreathReady, consumeBreathReady, scoreDemonSlayerActive, scoreDemonSlayerSignature } from "./packs/demon-slayer.js";
@@ -7,11 +9,14 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const MAX_SHIELD = 3;
 
 export class GameEngine {
-  constructor({ modeId, humanCharacterId, random = Math.random, fixedAnchorSeat = null, characterPool = null, landlord = null, landlordBuffs = null } = {}) {
+  constructor({ modeId, bossId = "rift_king", difficulty = "normal", humanCharacterId, random = Math.random, fixedAnchorSeat = null, characterPool = null, landlord = null, landlordBuffs = null, legacy05 = false } = {}) {
     this.random = random;
+    this.legacy05 = legacy05;
+    this.startedAt = Date.now();
     this.fixedAnchorSeat = fixedAnchorSeat;
     this.characterPool = characterPool;
     this.mode = getMode(modeId) || getMode("classic8");
+    if (this.mode.id === "raid") this.raid = raidSetup(bossId, difficulty);
     this.humanCharacterId = humanCharacterId || characters[0].id;
     if (this.mode.id === "landlord1v2") {
       if (!isLandlordSetup(landlord, this.humanCharacterId)) throw new Error("斗地主缺少有效的叫分结果");
@@ -55,6 +60,7 @@ export class GameEngine {
     const available = this.landlord
       ? this.landlord.characterIds.slice(1).map(getCharacter)
       : this.shuffle(characters.filter(c => c.id !== this.humanCharacterId && (!pool || pool.has(c.id))));
+    if (this.raid) available.splice(1, 0, this.raid.boss);
     let roleList = this.landlord
       ? this.landlord.characterIds.map((_, seat) => seat === this.landlord.landlordSeat ? "landlord" : "coalition")
       : [...this.mode.roles];
@@ -63,10 +69,11 @@ export class GameEngine {
       const character = seat === 0 ? getCharacter(this.humanCharacterId) : available[seat - 1];
       const roleId = roleList[seat];
       const lordBonus = roleId === "lord" ? 1 : 0;
-      const hpBonus = roleId === "landlord" ? 1 : lordBonus;
+      const hpBonus = roleId === "boss" ? this.raid.level.hp : roleId === "landlord" ? 1 : lordBonus;
       return {
         id: `p${seat}`,
         seat,
+        stats: newMatchStats(),
         human: seat === 0,
         characterId: character.id,
         roleId,
@@ -173,6 +180,10 @@ export class GameEngine {
     const alive = this.players.filter(player => player.alive);
     this.turnQueue = [...alive.filter(p => p.seat >= this.anchorSeat), ...alive.filter(p => p.seat < this.anchorSeat)].map(p => p.id);
     this.log("round", `第 ${this.round} 轮开始`);
+    if (this.raid) {
+      this.turnQueue = [...alive.filter(p => p.roleId !== "boss"), this.players[2]].map(p => p.id);
+      planRaid(this);
+    }
     this.startNextTurn();
   }
 
@@ -357,6 +368,7 @@ export class GameEngine {
       cards.push(card);
     }
     if (shouldLog && cards.length) this.log("system", `${this.nameOf(player)}摸了${cards.length}张牌`);
+    if (this.phase !== "setup") player.stats.drawn += cards.length;
     this.telemetry.cardsDrawn += cards.length;
     return cards;
   }
@@ -364,7 +376,7 @@ export class GameEngine {
   peek() { return this.deck[0] || null; }
   takeTop() { return this.deck.shift() || null; }
   player(id) { return this.players.find(player => player.id === id); }
-  characterOf(playerOrId) { const player = typeof playerOrId === "string" ? this.player(playerOrId) : playerOrId; return getCharacter(player?.characterId); }
+  characterOf(playerOrId) { const player = typeof playerOrId === "string" ? this.player(playerOrId) : playerOrId; return player?.roleId === "boss" ? this.raid.boss : getCharacter(player?.characterId); }
   nameOf(playerOrId) { return this.characterOf(playerOrId)?.name || "未知角色"; }
   roleOf(playerOrId) { const player = typeof playerOrId === "string" ? this.player(playerOrId) : playerOrId; return roles[player?.roleId]; }
   emitCardDeclared(sourceId, targetIds, card) {
@@ -404,6 +416,7 @@ export class GameEngine {
 
   emitOnePieceEvent(event) {
     if (event?.type) {
+      trackMatchEvent(this, event);
       this.eventHistory.push({ ...event });
       if (Object.prototype.hasOwnProperty.call(this.telemetry, event.type)) this.telemetry[event.type] += 1;
     }
@@ -667,6 +680,7 @@ export class GameEngine {
     const alive = this.players.filter(player => player.alive).sort((a, b) => a.seat - b.seat);
     const ai = alive.findIndex(player => player.id === aId), bi = alive.findIndex(player => player.id === bId);
     if (ai < 0 || bi < 0) return Infinity;
+    if (this.raid && aId !== bId && (aId === "p2" || bId === "p2")) return 1;
     const direct = Math.abs(ai - bi);
     let distance = Math.min(direct, alive.length - direct);
     const target = this.player(bId);
@@ -802,6 +816,7 @@ export class GameEngine {
     if (!this.canAct(playerId)) return { ok: false, reason: "现在不能发动技能" };
     if (!skill || player.turnFlags.activeUsed) return { ok: false, reason: "主动技本回合已经使用" };
     if (!this.getActiveSkillTargets(playerId).includes(targetId)) return { ok: false, reason: "消耗不足或目标不合法" };
+    player.stats.active++;
     this.telemetry.activeSkillUses += 1;
     if (isOnePieceCharacter(player)) return useOnePieceActive(this, playerId, targetId, skill);
     if (isDemonSlayerCharacter(player)) return useDemonSlayerActive(this, playerId, targetId, skill);
@@ -857,7 +872,7 @@ export class GameEngine {
           allowedUids: basicCards,
           shouldLog: false,
           onComplete: () => {
-            const target = this.player(targetId); target.hp = clamp(target.hp + 1, 0, target.maxHp);
+            const target = this.player(targetId); this.restorePoint(playerId, target);
             this.log("heal", `${this.nameOf(target)}回复了1点体力`);
             if (!player.roundFlags.diagnosis) { player.roundFlags.diagnosis = true; this.draw(playerId, 1); this.draw(targetId, 1); }
           }
@@ -919,7 +934,7 @@ export class GameEngine {
         const selected = stored.find(item => item.uid === uid);
         if (!selected || !this.consumeByakugo(playerId, selected.card.type, `主动解放【${selected.card.name}】`)) return;
         if (selected.card.type === "basic") {
-          player.hp = clamp(player.hp + 1, 0, player.maxHp);
+          this.restorePoint(playerId, player);
           this.log("heal", `${this.nameOf(player)}以百豪回复1点体力并凝聚怪力`);
         } else if (selected.card.type === "strategy") {
           this.draw(playerId, 1);
@@ -1276,10 +1291,16 @@ export class GameEngine {
     return left;
   }
 
+  restorePoint(sourceId, target) {
+    const before = target.hp;
+    target.hp = clamp(before + 1, 0, target.maxHp);
+    this.player(sourceId).stats[sourceId === target.id ? "selfHeal" : "healing"] += target.hp - before;
+  }
+
   resolveHeal(sourceId, targetId) {
     const source = this.player(sourceId), target = this.player(targetId);
     const before = target.hp;
-    target.hp = clamp(target.hp + 1, 0, target.maxHp);
+    this.restorePoint(sourceId, target);
     this.log("heal", `${this.nameOf(target)}回复了1点体力`);
     if (target.hp > before) { this.telemetry.healing += target.hp - before; this.emitOnePieceEvent({ type: "afterHeal", sourceId, targetId, amount: target.hp - before }); }
     if (target.hp > before && source.characterId === "chopper" && sourceId !== targetId && !source.roundFlags.diagnosis) {
@@ -1360,7 +1381,7 @@ export class GameEngine {
             step(index + 1);
           } else if (value === "counter") {
             const counter = target.hand.find(item => item.id === "counter");
-            if (counter) this.removeCard(targetId, counter.uid);
+            if (counter) { this.removeCard(targetId, counter.uid); target.stats.cancelled++; }
             this.log("event", `${this.nameOf(targetId)}以【反制】免除了【${card.name}】对自己的效果`);
             step(index + 1);
           } else this.dealDamage(sourceId, targetId, 1, "strategy", () => step(index + 1));
@@ -1421,7 +1442,7 @@ export class GameEngine {
             if (value === "pass") return;
             const paid = source.hand.find(card => card.uid === value && card.type === shown.type);
             if (!paid) return;
-            this.removeCard(sourceId, paid.uid);
+            this.discardCost(sourceId, paid.uid);
             this.dealDamage(sourceId, targetId, 1, "strategy");
           }
         });
@@ -2041,6 +2062,7 @@ export class GameEngine {
         reason: "绝对防御：请选择1张手牌弃置以取消攻击",
         onComplete: () => {
           target.roundFlags.sandShield = true;
+          if (ordinaryAttack) target.stats.cancelled++;
           this.log("event", `${this.nameOf(target)}发动“绝对防御”取消攻击`);
           this.afterDefended(sourceId, targetId, origin, alwaysPoison, onComplete);
         }
@@ -2380,7 +2402,7 @@ export class GameEngine {
           if (value === "use") {
             const basic = protector.hand.find(card => card.type === "basic");
             if (basic) {
-              this.removeCard(protector.id, basic.uid);
+              this.discardCost(protector.id, basic.uid);
               protector.roundFlags.jinbeGuard = true;
               amount = Math.max(0, amount - 1);
               this.emitOnePieceEvent({ type: "damageProtected", sourceId: protector.id, targetId, amount: 1 });
@@ -2447,6 +2469,7 @@ export class GameEngine {
     if (amount <= 0) { if (onComplete) onComplete(); return; }
     target.hp -= amount;
     this.telemetry.damage += amount;
+    if (origin === "raid" && source?.characterId === "eclipse_moth") this.applyPoison(targetId, 2);
     this.pushDamageFeedback(targetId, amount);
     for (const plot of target.plots.filter(item => item.effect === "delayedCast")) plot.damaged = true;
     if (source && !source.roundFlags.damageEnergy) { source.roundFlags.damageEnergy = true; this.gainEnergy(sourceId, 1); }
@@ -2513,7 +2536,7 @@ export class GameEngine {
     const alive = this.players.filter(player => player.alive).sort((a, b) => a.seat - b.seat);
     const start = alive.findIndex(player => player.id === targetId);
     const order = [...alive.slice(start), ...alive.slice(0, start)].map(player => player.id);
-    return this.continueRescue({ targetId, sourceId, onComplete, order, index: 0 });
+    return this.continueRescue({ targetId, sourceId, onComplete, origin, order, index: 0 });
   }
 
   continueRescue(state) {
@@ -2527,14 +2550,14 @@ export class GameEngine {
     }
     if (state.index >= state.order.length) {
       target.dying = false;
-      this.eliminate(state.targetId, state.sourceId);
+      this.eliminate(state.targetId, state.sourceId, state.origin);
       if (state.onComplete && !this.winner) state.onComplete();
       return { ok: true, eliminated: true };
     }
     const rescuerId = state.order[state.index], rescuer = this.player(rescuerId);
     if (!rescuer?.alive) return this.continueRescue({ ...state, index: state.index + 1 });
     const valid = rescuer.hand.filter(card => card.id === "heal" || card.id === "adapt" || (rescuerId === state.targetId && card.id === "overdrive"));
-    if (!valid.length || (!rescuer.human && rescuerId !== state.targetId && !this.aiIsAlly(rescuerId, state.targetId))) return this.continueRescue({ ...state, index: state.index + 1 });
+    if (!valid.length || (this.raid && !this.isAlly(rescuerId, state.targetId)) || (!rescuer.human && rescuerId !== state.targetId && !this.aiIsAlly(rescuerId, state.targetId))) return this.continueRescue({ ...state, index: state.index + 1 });
     return this.requestChoice(rescuerId, {
       title: `救援${this.nameOf(target)}`,
       decision: { kind: "rescue", targetId: state.targetId },
@@ -2547,6 +2570,8 @@ export class GameEngine {
         if (!card) return this.continueRescue({ ...state, index: state.index + 1 });
         this.removeCard(rescuerId, card.uid);
         target.hp += 1;
+        rescuer.stats[rescuer === target ? "selfHeal" : "healing"]++;
+        if (rescuer !== target && target.hp > 0) rescuer.stats.rescues++;
         this.log("heal", `${this.nameOf(rescuer)}以【${card.name}】令${this.nameOf(target)}回复1点体力`);
         this.continueRescue(state);
       }
@@ -2559,7 +2584,7 @@ export class GameEngine {
     this.log("event", `${this.nameOf(target)}获得${amount}层毒素`);
   }
 
-  eliminate(targetId, sourceId = null) {
+  eliminate(targetId, sourceId = null, origin = null) {
     const target = this.player(targetId);
     if (!target?.alive) return;
     if (target.characterId === "itachi") this.returnSealedCards(targetId);
@@ -2586,12 +2611,16 @@ export class GameEngine {
       }
     }
     this.checkWinner();
+    if (this.winner && origin === "riftCollapse") this.endReason = "rift";
   }
 
   checkWinner() {
     if (this.winner) return this.winner;
     const alive = this.players.filter(player => player.alive);
-    if (this.mode.id === "ranked2v2") {
+    if (this.raid) {
+      if (!this.players[2].alive) this.winner = { camp: "raiders", label: "讨伐成功" };
+      else if (!alive.some(p => p.roleId === "raider")) this.winner = { camp: "boss", label: "讨伐失败" };
+    } else if (this.mode.id === "ranked2v2") {
       const azure = alive.some(player => player.roleId === "azure"), crimson = alive.some(player => player.roleId === "crimson");
       if (!azure) this.winner = { camp: "crimson", label: "绯队获胜" };
       if (!crimson) this.winner = { camp: "azure", label: "苍队获胜" };
@@ -2606,6 +2635,8 @@ export class GameEngine {
       } else if (!alive.some(player => player.roleId === "rebel" || player.roleId === "lone")) this.winner = { camp: "order", label: "界主阵营获胜" };
     }
     if (this.winner) {
+      if (this.raid) this.raid.hits = [];
+      this.endedAt = Date.now();
       this.phase = "ended";
       this.pendingResponse = null;
       this.pendingDiscard = null;
@@ -2700,6 +2731,7 @@ export class GameEngine {
     if (player.signatureLocked > 0) return { ok: false, reason: "招牌技正在封存中" };
     if (!this.getSignatureTargets(playerId).includes(targetId)) return { ok: false, reason: "目标不合法" };
     player.energy -= cost;
+    player.stats.signature++;
     this.telemetry.signatureUses += 1;
     this.log("signature", `${this.nameOf(player)}释放招牌技「${sig.name}」！`);
     if (isOnePieceCharacter(player)) return useOnePieceSignature(this, playerId, targetId, sig);
@@ -2745,8 +2777,8 @@ export class GameEngine {
       case "goemon": return this.resolveGoemon(playerId, targetId);
       case "immortality": return this.resolveImmortality(playerId);
       case "discardOrDamage": return this.forceDiscardOrDamage(playerId, targetId, 2, 1);
-      case "gearFive": player.hp = clamp(player.hp + 1, 0, player.maxHp); this.draw(playerId, 2); player.attackLimit += 1; return { ok: true };
-      case "miracleCure": { const target = this.player(targetId); target.hp = clamp(target.hp + 1, 0, target.maxHp); this.draw(targetId, 2); return { ok: true }; }
+      case "gearFive": this.restorePoint(playerId, player); this.draw(playerId, 2); player.attackLimit += 1; return { ok: true };
+      case "miracleCure": { const target = this.player(targetId); this.restorePoint(playerId, target); this.draw(targetId, 2); return { ok: true }; }
       case "powerAttack": return this.beginAttack({ sourceId: playerId, targetId, damage: 2, requiredGuards: 1, origin: "signature" });
       case "venomStrike": return this.beginAttack({ sourceId: playerId, targetId, damage: 1, requiredGuards: 1, origin: "venomStrike", alwaysPoison: true });
       case "hollowPurple": { const target = this.player(targetId); if (target.hand.length >= 2) return this.requestDiscard(targetId, 2, { reason: "虚式·茈：请选择2张手牌弃置" }); else { this.dealDamage(playerId, targetId, 1, "signature"); for (const slot of Object.keys(target.equipment)) if (target.equipment[slot]) { this.discard.push(target.equipment[slot]); target.equipment[slot] = null; } this.refreshEnergyCap(target); } return { ok: true }; }
@@ -2899,7 +2931,7 @@ export class GameEngine {
         const [card] = player.hand.splice(index, 1);
         delete card._curseSpoil;
         if (card.type === "basic") {
-          player.hp = clamp(player.hp + 1, 0, player.maxHp);
+          this.restorePoint(playerId, player);
           this.gainShield(playerId, 1);
           this.discard.push(card);
         } else if (card.type === "strategy") {
@@ -2944,6 +2976,12 @@ export class GameEngine {
   }
 
   canAct(playerId) { return !this.winner && !this.pendingResponse && !this.pendingDiscard && !this.pendingChoice && this.phase === "play" && this.currentPlayerId === playerId && this.player(playerId)?.alive && !this.player(playerId)?.turnFlags.forcedEnd; }
+
+  discardCost(playerId, uid) {
+    const card = this.removeCard(playerId, uid);
+    if (card) this.player(playerId).stats.discarded++;
+    return card;
+  }
 
   removeCard(playerId, uid) {
     const player = this.player(playerId), index = player.hand.findIndex(card => card.uid === uid);
@@ -2990,7 +3028,7 @@ export class GameEngine {
     const allowed = new Set(pending.allowedUids);
     const player = this.player(playerId);
     if (!player || unique.some(uid => !allowed.has(uid) || !player.hand.some(card => card.uid === uid))) return { ok: false, reason: "选择中包含无效手牌" };
-    const removed = unique.map(uid => this.removeCard(playerId, uid)).filter(Boolean);
+    const removed = unique.map(uid => this.discardCost(playerId, uid)).filter(Boolean);
     this.emitOnePieceEvent({ type: "cardsDiscarded", sourceId: this.activeCardContext?.sourceId || this.currentPlayerId, targetId: playerId, amount: removed.length });
     if (pending.shouldLog && removed.length) this.log("system", `${this.nameOf(player)}弃置了${removed.length}张手牌`);
     const resolver = this.pendingDiscardResolver;
@@ -3011,6 +3049,7 @@ export class GameEngine {
       const [card] = player.hand.splice(index, 1); this.discard.push(card); removed.push(card);
     }
     if (shouldLog && removed.length) this.log("system", `${this.nameOf(player)}弃置了${removed.length}张手牌`);
+    player.stats.discarded += removed.length;
     this.telemetry.cardsDiscarded += removed.length;
     return removed;
   }
@@ -3085,6 +3124,7 @@ export class GameEngine {
       return { acted: true };
     }
     if (!this.canAct(playerId) || player.human) return { acted: false };
+    if (player.roleId === "boss") return raidStep(this, player);
     if (!player.revealed && this.mode.id === "classic8" && this.round >= 2 && this.random() < .35) { this.revealRole(playerId); return { acted: true }; }
     if (player.characterId === "jiraiya" && player.energy >= 4 && player.sageResonance) {
       const targets = this.getAITargets(playerId, this.getSignatureTargets(playerId));

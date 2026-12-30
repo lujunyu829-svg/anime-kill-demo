@@ -426,3 +426,158 @@ button { font:inherit; }
   .battle-overview-effects { grid-column:span 2; }
   .battle-overview-link { grid-column:3; grid-row:1; }
 }
+
+/* 对局快捷操作 */
+.battle-hud-ready .self-target { outline:2px solid var(--gold); cursor:pointer; }
+.battle-hud-ready .opponents { pointer-events:none; }
+.battle-hud-ready .opponents .player-card { pointer-events:auto; }
+.battle-hud-ready .arena-center .turn-sigil { width:44px; height:44px; }
+.battle-hud-ready .arena-center .turn-sigil span { font-size:18px; }
+.table-tools:not([hidden]) { pointer-events:auto; display:flex; justify-content:center; gap:6px; margin-top:9px; }
+.table-tools button,.record-nav button,.record-nav select {
+  color:#d5ddf1; padding:6px 11px; font:inherit; font-size:13px; white-space:nowrap; cursor:pointer;
+  min-width:44px; min-height:32px; border:1px solid #495271; background:#181e33; border-radius:9px;
+}
+.table-tools button:hover,.table-tools button[aria-pressed=true],.record-nav button[aria-pressed=true],#previewButton {
+  color:var(--cyan); border-color:#42909d; background:#13333f;
+}
+#cancelTarget { color:var(--gold); }
+.battle-hud-ready .player-card .target-badge { font-size:12px; line-height:1.3; }
+#profileButton { border-color:#35818d; color:var(--cyan); }
+#profileButton[hidden],.table-tools [hidden],.record-nav [hidden] { display:none; }
+
+/* 战报与本地档案 */
+.records-modal { width:min(850px,calc(100vw - 24px)); max-height:calc(100dvh - 20px); padding:22px; overflow:auto; overscroll-behavior:contain; font-size:14px; }
+.records-modal .record-top,.record-foot,.record-nav,.record-packs,.report-strip,.record-line,.strike-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.record-top,.record-foot { justify-content:space-between; }
+.records-modal h2 { margin:0; font-size:23px; }
+.records-modal h3 { font-size:16px; margin:18px 0 10px; }
+.records-modal small,.record-foot,.report-help,.record-empty,#previewDialog p { color:#b1bbd3; font-size:13px; line-height:1.65; }
+.record-nav { margin:14px 0; gap:6px; }
+.record-nav select,.report-strip b { margin-left:auto; }
+.record-foot { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+.record-empty { text-align:center; padding:32px 0; }
+.mode-split,.report-metrics { display:grid; gap:8px; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.report-metrics { padding:12px; text-align:center; }
+.report-metrics strong,.mode-split b { display:block; font-size:16px; }
+.record-totals { padding:18px 0; background:linear-gradient(110deg,#103640,#26234c); border-radius:14px; border:1px solid #375370; }
+.record-totals strong { font-size:clamp(20px,3vw,30px); color:var(--cyan); }
+.mode-split { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:12px; }
+.mode-split>div,.record-packs span,.record-line,.strike-row { border:1px solid var(--line); border-radius:10px; padding:12px; background:#171c30; }
+.mode-split b { font-size:20px; margin-top:6px; }
+.record-packs { gap:6px; }
+.record-packs span { padding:6px 10px; font-size:13px; }
+.record-packs b,.report-strip b,.report-grid>b,.strike-row b { color:var(--gold); }
+.record-line,.strike-row { margin:6px 0; padding:9px 12px; font-variant-numeric:tabular-nums; }
+.record-line strong,.strike-row strong { margin-right:auto; }
+.record-line span { min-width:70px; }
+.record-entry[open] { border:1px solid #43576d; border-radius:12px; }
+.record-entry[open]>.record-line { margin:0; }
+.record-detail { padding:12px; }
+.records-modal summary { cursor:pointer; }
+.records-modal summary:hover { background:#27314b; }
+.record-line .won { color:var(--cyan); }
+.record-line .lost { color:var(--rose); }
+.records-modal .result-icon { display:none; }
+.records-modal.result-modal .eyebrow { color:var(--cyan); margin:0 0 6px; }
+.records-modal.result-modal #resultCopy { font-size:14px; margin:5px 0; }
+#resultReport { text-align:left; }
+.report-strip { border-bottom:1px solid var(--line); padding:10px 0; gap:6px 14px; }
+.report-grid { display:grid; grid-template-columns:minmax(185px,3.6fr) repeat(6,minmax(36px,1fr)); text-align:center; align-items:center; padding:9px 8px; gap:4px; font-variant-numeric:tabular-nums; }
+.report-heading { font-size:13px; color:#adb7cf; }
+.report-grid>span:first-child { text-align:left; }
+.report-row { margin:4px 0; background:#171d31; border-radius:10px; border:1px solid transparent; overflow:hidden; }
+.report-row.mine { background:#132f3d; border-color:#327481; }
+.report-row[open] .report-metrics { border-top:1px solid var(--line); }
+.report-person { display:flex; gap:10px; align-items:center; font-weight:bold; }
+.report-person small { display:block; font-size:12px; color:#c2cada; font-weight:400; }
+.report-person img,.record-line img { width:39px; height:44px; border-radius:6px; object-fit:cover; object-position:center 20%; }
+.report-grid b { font-size:19px; }
+.report-grid i { display:inline-block; font-size:14px; font-style:normal; color:#aeb8d3; }
+.report-row[open] i { transform:rotate(180deg); }
+.report-help { margin-top:10px; }
+.report-help summary { color:var(--cyan); }
+.records-modal .result-actions { position:sticky; bottom:-22px; margin-top:10px; padding:12px 0; background:#111528; border-top:1px solid var(--line); }
+@media(max-height:550px), (max-width:900px) {
+  .battle-hud-ready .table-tools { gap:3px; margin-top:3px; }
+  .battle-hud-ready .table-tools button { padding:3px 5px; font-size:11px; }
+  .battle-hud-ready .player-card .target-badge { font-size:10px; padding:2px 4px; }
+  .battle-hud-ready .arena-center.aiming .turn-sigil { display:none; }
+  .records-modal { padding:12px; }
+  .records-modal .result-actions { bottom:-12px; padding:6px; }
+  .report-grid { padding:5px; }
+  .record-line,.strike-row { gap:6px; font-size:13px; }
+  .record-line span { min-width:0; }
+}
+@media(max-height:400px) and (orientation:landscape) {
+  .battle-hud-ready .arena-center #turnOwner { display:none; }
+  .battle-hud-ready .arena-center .deck-status { margin-top:2px; }
+  .battle-hud-ready .arena-center .attack-quota { margin:0; font-size:10px; }
+  .battle-hud-ready .arena-center.aiming #turnHint { font-size:10px; }
+}
+@media(max-width:600px) {
+  .topbar { height:auto; min-height:72px; padding:10px; flex-wrap:wrap; gap:8px; }
+  .topbar .brand small { display:none; }
+  .topbar-actions { flex-wrap:wrap; }
+  .record-detail { padding:6px; }
+  .report-person img { display:none; }
+  .report-grid { grid-template-columns:minmax(72px,1fr) repeat(6,30px); font-size:12px; gap:1px; padding:4px 1px; }
+  .report-grid b { font-size:15px; }
+  .report-person small,.records-modal small { font-size:11px; }
+  .mode-split>div { padding:6px; font-size:12px; }
+  .report-metrics { padding:8px 2px; gap:4px; }
+}
+.raid-setup { margin-top:20px; padding:20px; background:#0c1020; border:1px solid var(--line); border-radius:18px; }
+.raid-heading,.raid-heading>div { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between; }
+.raid-heading h3 { margin:0; font-size:18px; }
+.raid-setup button,.raid-intent { background:#15182a; color:#dadbec; border:1px solid var(--line); border-radius:12px; padding:8px 16px; }
+.raid-setup button[aria-pressed=true],.raid-setup button:hover,.raid-intent:hover { color:var(--boss); border-color:var(--boss); background:color-mix(in srgb,var(--boss) 10%,#0c1020); }
+.raid-grid,.raid-phases { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:16px 0; }
+.raid-grid button { padding:0; display:flex; text-align:left; align-items:center; gap:12px; overflow:hidden; }
+.raid-grid img { width:43%; height:120px; object-fit:cover; object-position:50% 40%; mask-image:linear-gradient(to right,black 72%,transparent); }
+.raid-grid span { font-size:13px; }
+.raid-grid small,.raid-phases b,.raid-setup>p strong,.raid-intent b { color:var(--boss); }
+.raid-grid strong { display:block; font-size:19px; color:#fff; margin:6px 0; }
+.raid-setup p { font-size:14px; color:#c1c5dc; line-height:1.65; margin:5px 0 0; }
+.raid-setup>p { padding-top:12px; border-top:1px solid var(--line); }
+.raid-intent { position:absolute; z-index:3; top:2%; left:1%; width:34%; max-width:380px; text-align:left; font-size:14px; padding:10px 14px; line-height:1.5; background:#121627ed; pointer-events:auto; }
+.raid-intent b { display:block; }
+#game .opponents .raid-seat { display:grid; grid-template-columns:42% 53%; column-gap:5%; grid-template-rows:auto auto auto 1fr; top:2%; width:min(30%,280px); height:min(35%,130px); min-height:58px; padding:7px 10px 7px 8px; border-color:var(--char); }
+#game .raid-seat .portrait { grid-area:1 / 1 / -1 / 2; width:100%; min-height:0; height:100%; }
+#game .raid-seat .portrait img { min-height:0; object-position:center 42%; }
+#game .raid-seat h4 { font-size:clamp(12px,1.4vw,18px); margin:6px 0; }
+#game .raid-seat .stat-row { font-size:clamp(10px,1vw,13px); }
+#game .raid-seat .identity-dot { top:auto; bottom:8px; left:10px; right:auto; }
+#game .raid-seat .seat, #game .raid-seat .equipment-mini { display:none; }
+#game .raid-seat .player-detail-button { min-height:24px; font-size:12px; }
+.raid-health { width:100%; display:block; height:12px; margin:4px 0; }
+.raid-health::-webkit-meter-optimum-value { background:var(--char); }
+.boss-shield { display:block; color:var(--cyan); font-size:12px; line-height:1.2; }
+@media(max-width:950px),(max-height:550px) {
+  #game .opponents .raid-seat { padding:4px; top:0; height:min(32%,88px); }
+  #game .opponents .raid-seat { grid-template-columns:35% 61%; column-gap:4%; }
+  #game .raid-seat h4 { font-size:12px; margin:0; }
+  #game .raid-seat .identity-dot { display:none; }
+  #game .raid-seat .stat-row { font-size:10px; margin:0; }
+  #game .raid-seat .raid-health { height:8px; margin:0; }
+  #game .raid-seat .boss-shield { font-size:10px; }
+  #game .raid-seat .player-detail-button { min-height:17px; font-size:10px; }
+  #game .raid-seat .target-badge,#game .raid-seat .turn-badge { top:auto; bottom:1px; left:2px; transform:none; }
+  .raid-setup { padding:12px; }
+  .raid-grid,.raid-phases { gap:8px; }
+  .raid-grid button { gap:4px; }
+  .raid-grid img { height:98px; }
+  .raid-grid strong { font-size:16px; }
+  .raid-intent { padding:4px 7px; font-size:12px; line-height:1.3; top:0; left:0; }
+  .raid-intent b { display:inline; margin-right:4px; }
+}
+@media(max-width:600px) {
+  .raid-grid button { flex-direction:column; padding-bottom:8px; text-align:center; }
+  .raid-grid img { width:100%; mask-image:none; }
+  .raid-grid strong { font-size:14px; }
+  .raid-phases { grid-template-columns:1fr; }
+  .raid-intent { font-size:11px; }
+  #game .opponents .raid-seat { display:block; height:116px; }
+  #game .raid-seat .portrait { float:none; width:100%; height:44%; margin:0; }
+  #game .raid-seat .raid-health { width:100%; }
+}

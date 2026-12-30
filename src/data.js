@@ -1,6 +1,8 @@
 import { bleachActives, bleachCharacters, bleachPackId } from "./bleach-data.js";
 
 export const roles = {
+  raider: { name: "讨伐队", camp: "raiders", color: "cyan", goal: "与队友合力击败首领，队伍仍有人存活即可继续", reveal: "身份始终公开" },
+  boss: { name: "首领", camp: "boss", color: "rose", goal: "击败全部三名讨伐队员", reveal: "轮初公开招式与目标" },
   lord: { name: "界主", camp: "order", color: "gold", goal: "与守护者一同消灭所有破界者与独行者", reveal: "公开身份，体力上限、手牌上限与初始手牌+1" },
   loyal: { name: "守护者", camp: "order", color: "cyan", goal: "保护界主并消灭破界者与独行者", reveal: "摸2张牌，并令界主获得1点护盾" },
   rebel: { name: "破界者", camp: "chaos", color: "rose", goal: "击败界主", reveal: "摸1张牌并获得2点能量，本回合攻击距离无限" },
@@ -14,7 +16,8 @@ export const roles = {
 export const modes = [
   { id: "classic8", name: "经典军八", label: "8人 · 隐藏身份", description: "界主、守护者、破界者与独行者在信息迷雾中博弈。", playerCount: 8, roles: ["lord", "loyal", "loyal", "rebel", "rebel", "rebel", "rebel", "lone"], publicRoles: ["lord"], deckProfile: "standard144", badge: "CLASSIC", accent: "gold" },
   { id: "ranked2v2", name: "排位 2V2", label: "4人 · 明阵营", description: "交错座次、身份公开。配合队友，率先击溃对方双人组。", playerCount: 4, roles: ["azure", "crimson", "azure", "crimson"], publicRoles: ["azure", "crimson"], deckProfile: "compact80", badge: "RANKED", accent: "cyan" },
-  { id: "landlord1v2", name: "斗地主 1V2", label: "3人 · 公开叫分", description: "选将后叫分抢地主。单人先手，可攻守切换；联军两人合力破局。", playerCount: 3, roles: ["landlord", "coalition", "coalition"], publicRoles: ["landlord", "coalition"], deckProfile: "compact80", badge: "1V2", accent: "rose" }
+  { id: "landlord1v2", name: "斗地主 1V2", label: "3人 · 公开叫分", description: "选将后叫分抢地主。单人先手，可攻守切换；联军两人合力破局。", playerCount: 3, roles: ["landlord", "coalition", "coalition"], publicRoles: ["landlord", "coalition"], deckProfile: "compact80", badge: "1V2", accent: "rose" },
+  { id: "raid", name: "次元讨伐", label: "3 对 1 · 合作挑战", description: "与两名 AI 队友迎战三阶段首领。读懂预告，合力化解危机。", playerCount: 4, roles: ["raider", "raider", "boss", "raider"], publicRoles: ["raider", "boss"], deckProfile: "standard144", badge: "PVE", accent: "violet" }
 ];
 
 const characterHandLimits = {

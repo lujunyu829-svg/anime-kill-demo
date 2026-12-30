@@ -1,8 +1,12 @@
+import { raidBosses, raidDifficulties, raidIntent } from "./raid.js";
 import { GameEngine } from "./engine.js";
 import { activeSkills, activeCardDefinitions, cardArtPath, cardDefinitions, characters, chooseLandlordAiBid, createLandlordAuction, deckProfiles, landlordBidOptions, landlordStartingBonus, landlordStanceText, modes, roles, getCharacter, portraitPath, submitLandlordBid, tableSeatPosition } from "./data.js";
 import { getBleachForm, getBleachStatuses } from "./packs/bleach.js";
 import { createRandomSeed, createSeededRandom } from "./random.js";
-import { getBattleAdvice, getBattleOverview, getSkillAvailability } from "./battle-assistant.js";
+import { getBattleAdvice, getBattleOverview, getSkillAvailability, sortedHand, previewStrike } from "./battle-assistant.js";
+
+import { RECORD_VERSION } from "./match-record.js";
+import { bindProfile, renderFinalReport } from "./record-ui.js";
 
 const $ = selector => document.querySelector(selector);
 const lobby = $("#lobby"), game = $("#game");
@@ -13,6 +17,9 @@ const battleAssistantDialog = $("#battleAssistantDialog");
 const rulesDialog = $("#rulesDialog"), cardCodexDialog = $("#cardCodexDialog"), playerDetailDialog = $("#playerDetailDialog"), cardDetailDialog = $("#cardDetailDialog"), responseDialog = $("#responseDialog"), discardDialog = $("#discardDialog"), choiceDialog = $("#choiceDialog"), resultDialog = $("#resultDialog");
 
 let selectedMode = "classic8";
+let selectedBoss = raidBosses[0].id, selectedDifficulty = "normal";
+$("#raidRules").hidden = false;
+$(".brand small").textContent = `v${RECORD_VERSION} · 次元讨伐`;
 let selectedCharacter = "naruto";
 let selectedSeries = "火影忍者";
 let engine = null;
@@ -20,6 +27,9 @@ let selectedCard = null;
 let selectingSignature = false;
 let selectingActive = false;
 let aiTimer = null;
+let handSorted = false;
+let aiSpeed = 1;
+const speeds = [0.5, 1, 2, 4];
 let toastTimer = null;
 let lastMode = null;
 let landlordAuction = null;
@@ -57,6 +67,7 @@ function cardRuleText(card) { return card.fullDescription || card.description; }
 
 function hpPips(player, className = "") {
   const current = Math.max(0, player.hp);
+  if (player.roleId === "boss") return `<meter class="raid-health" min="0" max="${player.maxHp}" value="${current}" aria-label="首领体力"></meter>`;
   const hearts = Array.from({ length: player.maxHp }, (_, index) => `<i class="${index < current ? "full" : "empty"}" aria-hidden="true">${index < current ? "♥" : "♡"}</i>`).join("");
   return `<span class="hp-pips ${className}" role="img" aria-label="体力 ${current}/${player.maxHp}" title="体力 ${current}/${player.maxHp}">${hearts}</span>`;
 }
@@ -94,12 +105,47 @@ function bleachFormBadge(player) {
 }
 
 function characterSkillEntries(character, active = activeSkills[character.id]) {
-  return [
+  const entries = [
     { name: active.name, kind: "主动技", meta: `${active.costText} · ${targetLabels[active.target] || "指定目标"}`, text: active.text, icon: "动", active: true },
     ...character.skills.map(skill => ({ name: skill.name, kind: "角色特性", meta: "持续生效", text: skill.text, icon: "常" })),
     { name: character.signature.name, kind: "招牌技", meta: `${character.signature.cost} 能量 · ${targetLabels[character.signature.target] || "指定目标"}`, text: character.signature.text, icon: "奥", signature: true }
   ];
+  if (engine?.legacy05) {
+    const oldText = {
+      "遇强则强": "每轮首次受到敌方实际伤害后，下一张普通突击攻击距离+1，最晚在自己下个回合结束时失效。",
+      "卍解·白霞罚": "引爆月白，发动2伤害、需2防的技能攻击。结算后进入解冻，至本回合结束前不能主动使用突击或伤害策略牌。",
+      "镜花水月": "标记距离2内敌人，至自己下回合开始。其下次突击你时可发动完全催眠。",
+      "冰轮丸": "给距离2内一名敌人施加冰缚，至自己下回合开始。"
+    };
+    for (const skill of entries) if (oldText[skill.name]) skill.text = oldText[skill.name];
+  }
+  return entries;
 }
+
+function renderRaidSetup() {
+  const panel = $("#raidSetup");
+  panel.hidden = selectedMode !== "raid";
+  if (panel.hidden) return;
+  const boss = raidBosses.find(b => b.id === selectedBoss);
+  const level = raidDifficulties.find(d => d.id === selectedDifficulty);
+  panel.style.setProperty("--boss", boss.color);
+  panel.innerHTML = `<div class="raid-heading"><h3>选择讨伐目标</h3><div>${raidDifficulties.map(d =>
+    `<button type="button" data-difficulty="${d.id}" aria-pressed="${d.id === level.id}">${d.name}</button>`).join("")}</div></div>
+    <div class="raid-grid">${raidBosses.map(b => `<button type="button" style="--boss:${b.color}" data-boss="${b.id}" aria-pressed="${b.id === boss.id}">
+      <img src="${portraitPath(b.id)}" alt=""><span><small>${b.role}</small><strong>${b.name}</strong>♥ ${b.hp + level.hp} 体力</span></button>`).join("")}</div>
+    <div class="raid-phases">${boss.skills.map((skill,i) => `<div><b>0${i+1}　${skill.name}</b><p>${skill.text}</p></div>`).join("")}</div>
+    <p>你与两名随机队友先行动，首领最后出招。剩余体力到 2/3、1/3 或第 5、9 轮时进阶。<strong>${level.id === "normal" ? "第 9 轮起伤害 +1" : "每击伤害 +1" + (level.guards ? "，防御需求 +1" : "")}</strong></p>`;
+  $("#startButton").firstChild.textContent = "挑战" + boss.name + " ";
+}
+
+$("#raidSetup").addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.boss) selectedBoss = button.dataset.boss;
+  if (button.dataset.difficulty) selectedDifficulty = button.dataset.difficulty;
+  renderRaidSetup();
+  $("#raidSetup").querySelector(button.dataset.boss ? "[data-boss][aria-pressed=true]" : "[data-difficulty][aria-pressed=true]").focus({ preventScroll: true });
+});
 
 function renderLobby() {
   modeList.innerHTML = modes.map(mode => `
@@ -120,6 +166,7 @@ function renderLobby() {
       <h4>${character.name}</h4><p>${character.series}</p><small>体力 ${character.hp} · 手牌 ${character.handLimit}</small>
     </button>`).join("");
   $("#startButton").firstChild.textContent = selectedMode === "landlord1v2" ? "开始叫分 " : "进入对局 ";
+  renderRaidSetup();
   renderCharacterPreview(selectedCharacter);
 }
 
@@ -159,7 +206,7 @@ function renderCardCodex() {
       .reduce((total, card) => total + (recipe[card.id] || 0), 0);
     return `${label}${count}`;
   }).join("、");
-  $("#deckRulesCopy").textContent = `军八使用144张标准牌堆（${countLine(standard)}），2V2使用80张精简牌堆（${countLine(compact)}）。两套共用${activeCardDefinitions.length}种牌。`;
+  $("#deckRulesCopy").textContent = `军八与次元讨伐使用144张标准牌堆（${countLine(standard)}），2V2与斗地主使用80张精简牌堆（${countLine(compact)}）。两套共用${activeCardDefinitions.length}种牌。`;
   $("#codexFilters").innerHTML = filters.map(([id, label, count]) => `<button data-codex-filter="${id}" class="${codexFilter === id ? "selected" : ""}" aria-pressed="${codexFilter === id}">${label}<span>${count}</span></button>`).join("");
   const cards = activeCardDefinitions.filter(card => codexFilter === "all" || card.type === codexFilter);
   if (!cards.some(card => card.id === selectedCodexCard)) selectedCodexCard = cards[0]?.id;
@@ -233,7 +280,8 @@ function startGame() {
     advanceLandlordAuction();
     return;
   }
-  launchMatch({ modeId: selectedMode, humanCharacterId: selectedCharacter });
+  launchMatch({ modeId: selectedMode, humanCharacterId: selectedCharacter,
+    ...(selectedMode === "raid" ? { bossId: selectedBoss, difficulty: selectedDifficulty } : {}) });
 }
 
 function advanceLandlordAuction() {
@@ -339,7 +387,7 @@ function continueFlow(delay = 520) {
     return continueFlow(delay);
   }
   const current = engine.player(engine.currentPlayerId);
-  if (!current?.human) aiTimer = setTimeout(runAI, delay);
+  if (!current?.human) aiTimer = setTimeout(runAI, delay / aiSpeed);
 }
 
 function runAI() {
@@ -376,6 +424,7 @@ function renderGame(keepAdvice = false) {
   $("#modeName").textContent = engine.landlord
     ? `${engine.mode.name} · 你是${engine.roleOf(human).name}`
     : `${engine.mode.name} · ${engine.mode.label}`;
+  if (engine.raid) $("#modeName").textContent = "次元讨伐 · " + engine.raid.level.name;
   $("#roundTitle").textContent = `第 ${engine.round} 轮`;
   $("#phaseText").textContent = engine.winner ? "对局结束" : engine.pendingStrategySequence ? `${engine.pendingStrategySequence.cardName}结算中` : engine.pendingChoice ? "等待战术决策" : engine.pendingDiscard ? "你的弃牌阶段" : current?.human ? "你的出牌阶段" : `${engine.nameOf(current)}正在行动`;
   $("#turnOwner").textContent = current ? `${engine.nameOf(current)}的回合` : "等待对局";
@@ -389,10 +438,17 @@ function renderGame(keepAdvice = false) {
 
   for (const player of engine.players) if (player.revealed || !player.alive) identityPredictions.delete(player.id);
   const targetIds = getActiveTargets();
+  const card = human.hand.find(item => item.uid === selectedCard);
+  $("#cancelTarget").hidden = !selectedCard && !selectingActive && !selectingSignature;
+  $("#previewButton").hidden = !targetIds.some(id => id !== human.id) || !["attack", "adapt"].includes(card?.id);
+  $(".arena-center").classList.toggle("aiming", !$("#cancelTarget").hidden);
   $("#opponents").dataset.players = engine.mode.playerCount;
-  $("#opponents").innerHTML = engine.players.filter(player => !player.human).map(player => playerCardTemplate(player, targetIds.includes(player.id))).join("");
+  const intent = engine.raid ? `<button class="raid-intent" style="--boss:${engine.raid.boss.color}" data-inspect-player="p2" type="button"><b>阶段 ${engine.raid.phase}/3 · 首领预告　›</b><span>${raidIntent(engine)}</span></button>` : "";
+  $("#opponents").innerHTML = intent + engine.players.filter(player => !player.human).map(player => playerCardTemplate(player, targetIds.includes(player.id))).join("");
   const handScroll = $(".hand")?.scrollLeft || 0;
   $("#playerArea").innerHTML = playerAreaTemplate(human);
+  $(".self-summary").classList.toggle("self-target", targetIds.includes(human.id));
+  if (engine.legacy05) $("#modeName").textContent += " · 旧局 0.5";
   if (engine.landlord) $(".self-summary h3").insertAdjacentHTML("afterend", `<small class="self-role-tag">${engine.roleOf(human).name}</small>`);
   $(".hand").scrollLeft = handScroll;
   renderIntel(human);
@@ -442,6 +498,8 @@ function getTurnHint(current, human) {
 }
 
 function playerCardTemplate(player, targetable = false) {
+  const source = engine.player(engine.currentPlayerId);
+  const preview = targetable && selectedCard && previewStrike(engine, source, player, source.hand.find(c => c.uid === selectedCard));
   const character = engine.characterOf(player), role = engine.roleOf(player);
   const showRole = player.revealed || engine.mode.id === "ranked2v2" || !player.alive;
   const prediction = engine.mode.id === "classic8" && !showRole ? identityPredictions.get(player.id) : null;
@@ -451,12 +509,12 @@ function playerCardTemplate(player, targetable = false) {
   const plots = engine.getVisiblePlots(engine.players.find(item => item.human)?.id, player.id);
   const chessMarks = engine.players.filter(owner => owner.chessTargetId === player.id).length;
   const position = tableSeatPosition(engine.mode.playerCount, player.seat);
-  return `<article class="player-card ${player.id === engine.currentPlayerId ? "current" : ""} ${targetable ? "targetable" : ""} ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""} ${!player.alive ? "dead" : ""}" data-player="${player.id}" style="--char:${character.color};--role-color:var(--${shownRole?.color || "muted"});--seat-x:${position.x}%;--seat-y:${position.y}%">
-    <span class="portrait" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘">${bleachFormBadge(player)}</span>${demonStatusBadges(player)}<span class="seat">${player.seat + 1}</span><span class="identity-dot ${prediction ? "predicted" : ""}">${identityLabel}</span>${player.id === engine.currentPlayerId ? `<span class="turn-badge">行动中</span>` : ""}${targetable ? `<span class="target-badge">可选择</span>` : ""}
+  return `<article class="player-card ${player.roleId === "boss" ? "raid-seat" : ""} ${player.id === engine.currentPlayerId ? "current" : ""} ${targetable ? "targetable" : ""} ${engine.pendingStrategySequence?.currentTargetId === player.id ? "strategy-focus" : ""} ${!player.alive ? "dead" : ""}" data-player="${player.id}" style="--char:${character.color};--role-color:var(--${shownRole?.color || "muted"});--seat-x:${position.x}%;--seat-y:${position.y}%">
+    <span class="portrait" data-glyph="${character.glyph}"><img data-portrait src="${portraitPath(character.id)}" alt="${character.name}立绘">${bleachFormBadge(player)}</span>${demonStatusBadges(player)}<span class="seat">${player.seat + 1}</span><span class="identity-dot ${prediction ? "predicted" : ""}">${identityLabel}</span>${player.id === engine.currentPlayerId ? `<span class="turn-badge">行动中</span>` : ""}${targetable ? `<span class="target-badge">${preview ? preview.cancelled ? "凪抵消" : `需${preview.guards}防 · 伤${preview.loss}` : "可选择"}</span>` : ""}
     <h4>${character.name} ${dreamBadge(player, character)}</h4>
     <div class="stat-row"><span>♥ ${player.hp}/${player.maxHp}</span><span>牌 ${player.hand.length}</span></div>
     ${hpPips(player, "seat-hp")}
-    <div class="energy-bar" style="--value:${player.energy / player.maxEnergy * 100}%"><i></i></div>
+    ${player.roleId === "boss" ? `<span class="boss-shield">盾 ${player.shield}</span>` : `<div class="energy-bar" style="--value:${player.energy / player.maxEnergy * 100}%"><i></i></div>`}
     <div class="equipment-mini"><i class="${equipment.weapon ? "on" : ""}">刃</i><i class="${equipment.armor ? "on" : ""}">甲</i><i class="${equipment.charm ? "on" : ""}">核</i>${player.poison ? `<i class="on">毒${player.poison}</i>` : ""}${plots.length ? `<i class="on plot-count">伏${plots.length}</i>` : ""}${player.specialCards.length ? `<i class="on special-count">术${player.specialCards.length}</i>` : ""}${player.sealedCards.length ? `<i class="on sealed-count">封${player.sealedCards.length}</i>` : ""}${chessMarks ? `<i class="on chess-count">棋</i>` : ""}</div>
     <button type="button" class="player-detail-button" data-inspect-player="${player.id}" aria-label="查看${character.name}的技能与状态" title="查看技能与状态">详情</button>
   </article>`;
@@ -466,7 +524,7 @@ function playerAreaTemplate(player) {
   const character = engine.characterOf(player);
   const isTurn = engine.currentPlayerId === player.id && !engine.winner;
   const canPlayHand = isTurn && !engine.pendingResponse && !engine.pendingDiscard && !engine.pendingChoice;
-  const hand = player.hand.map(card => {
+  const hand = (handSorted ? sortedHand(player.hand) : player.hand).map(card => {
     const selected = selectedCard === card.uid;
     return `<div class="hand-card-shell ${selected ? "selected" : ""} ${canPlayHand ? "playable" : ""}" style="--card:${cardColorMap[card.color] || "#aaa"}">
       <button type="button" class="hand-card ${selected ? "selected" : ""} ${card.responseOnly ? "response-only" : ""}" data-card="${card.uid}" ${!canPlayHand ? "disabled" : ""}>
@@ -496,6 +554,7 @@ function playerStatusItems(player) {
   const items = getBleachStatuses(engine, player.id);
   const add = (label, text, tone = "") => items.push({ label, text, tone });
   if (!player.alive) add("已退场", "该角色已离开战局", "danger");
+  else if (player.roleId === "boss") add("首领机制", "按轮初预告发动技能攻击，手牌主要用于响应。", "active");
   else if (player.id === engine.currentPlayerId) add("行动中", `本回合攻击 ${player.attacksUsed}/${player.attackLimit}`, "active");
   else add("存活", "等待自己的行动回合", "normal");
   if (player.shield > 0) add("护盾", `可抵消 ${player.shield} 点伤害`, "buff");
@@ -534,7 +593,7 @@ function playerStatusItems(player) {
   if (player.roundFlags.copyRecovery) add("查克拉回收", "本轮已经从拷贝牌获得能量", "used");
   if (player.turnFlags.shadowNeckTarget) add("影首缚颈", `下一次对${engine.nameOf(player.turnFlags.shadowNeckTarget)}的攻击无视距离且伤害+1`, "buff");
   if (player.turnFlags.activeUsed) add("主动技", "本回合已经发动", "used");
-  else if (player.id === engine.currentPlayerId) add("主动技", "本回合尚未发动", "buff");
+  else if (player.roleId !== "boss" && player.id === engine.currentPlayerId) add("主动技", "本回合尚未发动", "buff");
   if (player.plots.length) add("伏笔区", `${player.plots.length}/2 张暗置策略`, "buff");
   const clone = player.specialCards.find(item => item.kind === "clone");
   const seals = player.specialCards.filter(item => item.kind === "byakugo");
@@ -609,11 +668,14 @@ function renderPlayerDetail(playerId) {
   const showRole = player.human || player.revealed || engine.mode.id === "ranked2v2" || !player.alive;
   const distance = player.alive && human?.alive ? engine.distance(human.id, player.id) : Infinity;
   const attackRange = player.alive ? engine.attackRange(player.id) : 0;
-  const skills = characterSkillEntries(character, engine.activeSkillOf(player.id));
+  const skills = player.roleId === "boss" ? character.skills.map((skill,i) => ({
+    ...skill, icon: i + 1, kind: "首领招式", meta: engine.raid.phase === i + 1 ? "当前阶段" : "阶段 " + (i + 1)
+  })) : characterSkillEntries(character, engine.activeSkillOf(player.id));
   if (player.roleId === "landlord") {
     skills.push({ name: "攻守切换", icon: "势", kind: "地主专属", meta: "1 能量 · 每回合一次", text: landlordStanceText });
   }
   const statuses = playerStatusItems(player);
+  if (player.roleId === "boss") statuses.unshift({ tone: "danger", label: "本轮预告 · " + engine.raid.level.name, text: raidIntent(engine) });
   const availability = player.human ? {
     active: getSkillAvailability(engine, player.id, "active"),
     signature: getSkillAvailability(engine, player.id, "signature"),
@@ -680,7 +742,7 @@ function renderPlayerDetail(playerId) {
     }).join("")}</div>
   </section>
   <section class="detail-section">
-    <div class="detail-section-heading"><div><p class="eyebrow">ABILITY FILE</p><h3>角色技能</h3></div><small>主动技、角色特性与招牌技</small></div>
+    <div class="detail-section-heading"><div><p class="eyebrow">ABILITY FILE</p><h3>角色技能</h3></div><small>${player.roleId === "boss" ? "各阶段基础效果，难度加成已计入预告" : "主动技、角色特性与招牌技"}</small></div>
     <div class="detail-skill-grid">${skills.map(skill => {
       const meta = skill.signature ? `${engine.signatureCost(player.id)} 能量 · ${targetLabels[character.signature.target] || "指定目标"}` : skill.meta;
       const status = skill.active ? availability.active : skill.signature ? availability.signature : skill.name === "攻守切换" ? availability.stance : null;
@@ -828,15 +890,16 @@ cardDetailDialog.addEventListener("close", () => {
 function chooseCard(uid) {
   const human = engine.players.find(player => player.human);
   const card = human.hand.find(item => item.uid === uid);
+  if (card?.type === "strategy" && human.skipOffense) return showToast("本回合无法使用策略牌");
+  if (card?.id === "attack" && (human.skipOffense || human.attacksUsed >= human.attackLimit)) return showToast(human.skipOffense ? "本回合无法攻击" : "本回合突击次数已用完");
   if (!card || card.responseOnly) return showToast("这张牌只能在响应窗口使用");
   selectedCard = selectedCard === uid ? null : uid;
   selectingSignature = false;
   selectingActive = false;
   if (selectedCard) {
-    const targets = engine.getCardTargets(human.id, card);
+    const targets = getActiveTargets();
     if (!targets.length) { selectedCard = null; showToast("当前没有合法目标"); }
     else if (targets.length === 1 && targets[0] === human.id) return executeCard(human.id);
-    else showToast(`已选择【${card.name}】，请点击发光目标`);
   }
   renderGame(locatedAdvice?.cardUid === uid && selectedCard === uid);
 }
@@ -848,8 +911,43 @@ function getActiveTargets() {
   if (selectingActive) return engine.getActiveSkillTargets(human.id);
   if (!selectedCard) return [];
   const card = human.hand.find(item => item.uid === selectedCard);
-  return engine.getCardTargets(human.id, card).filter(id => id !== human.id);
+  const targets = engine.getCardTargets(human.id, card);
+  if (card?.id === "adapt" && (human.skipOffense || human.attacksUsed >= human.attackLimit)) return targets.filter(id => id === human.id);
+  return targets;
 }
+
+function cancelTargeting() {
+  selectedCard = null;
+  selectingActive = false;
+  selectingSignature = false;
+  renderGame();
+}
+
+$("#cancelTarget").onclick = cancelTargeting;
+$("#sortHand").onclick = () => {
+  handSorted = !handSorted;
+  $("#sortHand").setAttribute("aria-pressed", String(handSorted));
+  $("#sortHand").textContent = handSorted ? "原序" : "理牌";
+  renderGame(true);
+  const card = $(".hand-card.selected");
+  if (card) card.scrollIntoView({ block: "nearest", inline: "nearest" });
+  else $(".hand").scrollLeft = 0;
+};
+$("#aiSpeed").onclick = () => {
+  aiSpeed = speeds[(speeds.indexOf(aiSpeed) + 1) % speeds.length];
+  $("#aiSpeed").textContent = "AI " + aiSpeed + "×";
+  if (!engine.player(engine.currentPlayerId)?.human) continueFlow();
+};
+$("#previewButton").onclick = () => {
+  const source = engine.player(engine.currentPlayerId);
+  const card = source.hand.find(c => c.uid === selectedCard);
+  $("#strikeList").innerHTML = getActiveTargets().filter(id => id !== source.id).map(id => {
+    const p = previewStrike(engine, source, engine.player(id), card);
+    return `<div class="strike-row"><strong>${engine.nameOf(id)} · 距离 ${p.distance}</strong>
+      ${p.cancelled ? "凪将取消此次突击" : `<span>伤害 ${p.damage}</span><span>需要 ${p.guards} 防</span><span>盾抵 ${p.absorbed}</span><b>预计扣血 ${p.loss}</b>`}</div>`;
+  }).join("");
+  $("#previewDialog").showModal();
+};
 
 function chooseTarget(targetId) {
   if (!getActiveTargets().includes(targetId)) return;
@@ -941,7 +1039,7 @@ function showDiscard() {
   }
   const allowed = new Set(pending.allowedUids);
   $("#discardReason").textContent = pending.reason;
-  $("#discardCardList").innerHTML = player.hand.map(card => {
+  $("#discardCardList").innerHTML = (handSorted ? sortedHand(player.hand) : player.hand).map(card => {
     const selectable = allowed.has(card.uid);
     const selected = discardSelection.has(card.uid);
     const locked = !selected && discardSelection.size >= pending.count;
@@ -1008,6 +1106,10 @@ function showResponse() {
   const isGuard = ["guard", "fleshWhipGuard"].includes(response.type), isIntervene = ["intervene", "interveneStrategy"].includes(response.type);
   $("#responseTitle").textContent = isGuard ? "攻击即将命中" : isIntervene ? "是否强制介入？" : "策略牌即将生效";
   $("#responseCopy").textContent = isGuard ? `${engine.nameOf(response.sourceId)}的${response.type === "fleshWhipGuard" ? "肉鞭乱舞" : "攻击"}需要你打出${response.required}张防御牌。` : isIntervene ? `${engine.nameOf(response.originalTargetId)}正在成为${response.type === "interveneStrategy" ? `【${response.cardName}】` : "突击"}目标，你可以代替其承受这次结算。` : `${engine.nameOf(response.sourceId)}对你使用了【${response.cardName}】，是否打出反制？`;
+  if (response.origin === "raid") {
+    $("#responseTitle").textContent = engine.raid.boss.skills[engine.raid.phase - 1].name;
+    $("#responseCopy").textContent = `${engine.raid.boss.name}即将造成 ${response.damage} 点伤害，打出 ${response.required} 张防御可挡下本次攻击。`;
+  }
   $("#acceptResponse").textContent = isGuard ? `打出${response.required}张防御` : isIntervene ? "打出强制介入" : "打出反制";
   $("#declineResponse").textContent = isGuard ? "承受伤害" : isIntervene ? "不介入" : "让其生效";
   if (!responseDialog.open) responseDialog.showModal();
@@ -1145,7 +1247,9 @@ function showResult() {
   $("#resultIcon").textContent = won ? "胜" : "败";
   $("#resultTitle").textContent = won ? "你赢得了这场战斗" : "这一次，命运站在对面";
   $("#resultCopy").textContent = `${engine.winner.label} · 对局进行至第 ${engine.round} 轮。`;
+  renderFinalReport(engine);
   resultDialog.showModal();
+  resultDialog.scrollTop = 0;
 }
 
 $("#resultLobby").addEventListener("click", returnLobby);
@@ -1208,7 +1312,11 @@ document.addEventListener("keydown", event => {
     return;
   }
   const dialog = document.activeElement?.closest("dialog[open]") || $("dialog[open]");
-  if ([responseDialog, discardDialog, choiceDialog].includes(dialog) || (!dialog && closeBattlePanel())) {
+  if (!dialog && !openBattlePanel && engine && (selectedCard || selectingActive || selectingSignature)) {
+    event.preventDefault();
+    return cancelTargeting();
+  }
+  if ([responseDialog, discardDialog, choiceDialog, resultDialog].includes(dialog) || (!dialog && closeBattlePanel())) {
     event.preventDefault();
   }
 });
@@ -1221,6 +1329,10 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
 
+bindProfile();
+$("#profileButton").hidden = false;
+$(".table-tools").hidden = false;
+$("#resultDialog").classList.add("records-modal");
 renderCardCodex();
 renderLobby();
 $("#landlordRules").hidden = false;

@@ -150,14 +150,20 @@ export function useBleachActive(game, id, targetId) {
       state.moon = { targetId, press: true };
       break;
     case "bleachPetal": state.petals = { targetId }; break;
-    case "bleachFrost": state.frost = { targetId }; break;
+    case "bleachFrost":
+      if (!game.legacy05 && !state.iceFlowers) game.draw(id, 1);
+      state.frost = { targetId };
+      break;
     case "bleachEyepatch":
       state.eyepatch = true;
       game.loseHp(id, 1, null, "bleachEyepatch");
       break;
     case "bleachRework": return reworkEquipment(game, player, target);
     case "bleachReconstruct": return reconstruct(game, id, targetId);
-    case "bleachMirror": state.mirror = { targetId }; break;
+    case "bleachMirror":
+      if (!game.legacy05) game.draw(id, 1);
+      state.mirror = { targetId };
+      break;
     case "bleachShield": {
       if (game.gainShield(targetId, 1, id) > 0 && targetId !== id) {
         if (state.shieldRound !== game.round) state.shieldPositions = {};
@@ -205,6 +211,7 @@ export function useBleachSignature(game, id, targetId) {
       player.attackLimit += 1;
       break;
     case "rukia":
+      if (!game.legacy05) game.draw(id, 1);
       delete state.moon;
       return bleachAttack(game, id, targetId, 2, 2, "signature", () => {
         if (player.alive && !game.winner) player.turnFlags.bleachThaw = true;
@@ -262,7 +269,7 @@ export function offerBleachAttack(game, attack, resume) {
       options: [{ value: "pass", label: "保留手牌" }, ...basic.map(card => ({ value: card.uid, label: `弃置【${card.name}】` }))],
       aiChoice: game.aiIsAlly(petalOwner.id, targetId) && available + 1 === payload.requiredGuards ? cheapest.uid : "pass",
       onResolve: uid => {
-        if (uid !== "pass" && game.removeCard(petalOwner.id, uid)) payload.bleachPetalGuard = 1;
+        if (uid !== "pass" && game.discardCost(petalOwner.id, uid)) payload.bleachPetalGuard = 1;
         resume(payload);
       }
     });
@@ -281,7 +288,7 @@ export function offerBleachAttack(game, attack, resume) {
       options: [{ value: "pass", label: "伤害 −1" }, ...source.hand.map(card => ({ value: card.uid, label: `弃置【${card.name}】` }))],
       aiChoice: payload.damage > target.shield && target.hand.length < payload.requiredGuards ? cheapest.uid : "pass",
       onResolve: uid => {
-        if (uid === "pass" || !game.removeCard(sourceId, uid)) payload.damage = Math.max(0, payload.damage - 1);
+        if (uid === "pass" || !game.discardCost(sourceId, uid)) payload.damage = Math.max(0, payload.damage - 1);
         petals();
       }
     });
@@ -321,7 +328,7 @@ export function offerBleachAttack(game, attack, resume) {
         aiChoice: free || (payload.damage > target.shield && game.guardResources(targetId, true) < payload.requiredGuards)
           ? (free ? "use" : cheapest.uid) : "pass",
         onResolve: uid => {
-          if (uid !== "pass" && (free || game.removeCard(targetId, uid))) {
+          if (uid !== "pass" && (free || game.discardCost(targetId, uid))) {
             game.notifyCardCancelled(sourceId, "镜花水月", context.card, targetId, targetId);
             attack.onComplete?.();
           } else frost();
@@ -345,6 +352,7 @@ export function offerBleachDamage(game, damage, resume) {
     onResolve: choice => {
       if (choice === "use") {
         owner.bleach.iceFlowers -= 1;
+        owner.stats.protected++;
         game.log("event", `${game.nameOf(owner.id)}消耗冰花，令伤害−1`);
         resume(Math.max(0, amount - 1));
       } else resume(amount);
@@ -357,6 +365,7 @@ export function reduceBleachHpLoss(game, { targetId, amount }) {
   const owner = game.players.find(player => player.alive && player.bleach?.rejection?.targetId === targetId);
   if (!owner) return amount;
   delete owner.bleach.rejection;
+  owner.stats.protected += Math.min(amount, 2);
   game.log("event", `${game.nameOf(owner.id)}以双天归盾抵消${Math.min(amount, 2)}点伤害`);
   return Math.max(0, amount - 2);
 }
@@ -374,6 +383,7 @@ export function handleBleachEvent(game, event) {
   switch (event.type) {
     case "turnStart":
       if (!state) break;
+      if (!game.legacy05 && player.characterId === "kenpachi") game.draw(player.id, player.maxHp - player.hp);
       for (const effect of ["moon", "petals", "frost", "mirror", "rejection", "iceFlowers"]) delete state[effect];
       if (state.form?.duration === "nextStart") delete state.form;
       break;
@@ -497,7 +507,7 @@ export function scoreBleachTarget(game, id, targetId, signature = false) {
   }
   if (skill.effect === "bleachMirror") {
     const threat = attackThreat(game, target, actor);
-    if (threat <= 0 || !actor.hand.length && !actor.bleach.form || actor.shield >= 2 && !actor.bleach.form) return -Infinity;
+    if (threat <= 0 || (!actor.bleach.form && (actor.shield >= 2 || (game.legacy05 && !actor.hand.length)))) return -Infinity;
     return 40 + threat * 10;
   }
   if (skill.effect === "bleachFrost") {

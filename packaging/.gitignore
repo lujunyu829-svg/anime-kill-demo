@@ -1,6 +1,7 @@
 node_modules/
 app/
 android/
+ios/
 release/
 assets/icon-only.png
 assets/splash.png

@@ -93,7 +93,7 @@ export function useOnePieceActive(game, playerId, targetId, skill) {
         onResolve: uid => {
           const chosen = current.hand.find(card => card.uid === uid && !card.responseOnly);
           if (!chosen) return;
-          game.removeCard(playerId, uid);
+          game.discardCost(playerId, uid);
           current.turnFlags.nextAttackBonus = true;
           current.turnFlags.nextAttackRequiredGuard = (current.turnFlags.nextAttackRequiredGuard || 0) + 1;
           if (chosen.type === "equipment") current.turnFlags.nextAttackIgnoreArmor = true;
@@ -223,7 +223,7 @@ export function useOnePieceActive(game, playerId, targetId, skill) {
           const paid = current.hand.find(card => card.uid === paidUid && card.type === selected?.type);
           const index = target.hand.findIndex(card => card.uid === selected?.uid);
           if (!paid || index < 0) return;
-          game.removeCard(playerId, paid.uid);
+          game.discardCost(playerId, paid.uid);
           const sealed = target.hand.splice(index, 1)[0];
           target.sealedCards.push({ uid: "sealed-" + sealed.uid, card: sealed, sealedBy: playerId, returnAtPlayerId: targetId, setTurn: game.turnNumber });
           game.gainEnergy(playerId, 1);
@@ -267,7 +267,7 @@ export function useOnePieceSignature(game, playerId, targetId, signature) {
   if (!target && signature.target !== "self") return { ok: false, reason: "目标不存在" };
   switch (signature.effect) {
     case "gearFive":
-      current.hp = Math.min(current.maxHp, current.hp + 1); game.draw(playerId, 2); current.attackLimit += 1;
+      game.restorePoint(playerId, current); game.draw(playerId, 2); current.attackLimit += 1;
       if (current.dreamState?.awakened) { current.rangeInfinite = true; current.turnFlags.nextAttackIgnoreArmor = true; }
       return { ok: true };
     case "asura":
@@ -376,7 +376,7 @@ export function handleOnePieceEvent(game, event) {
       if (protector?.human) event.optionalProtector = protector.id;
       if (protector && !protector.human) {
         const basic = [...protector.hand].filter(card => card.type === "basic").sort((a,b) => game.aiCardValue(protector,a) - game.aiCardValue(protector,b))[0];
-        game.removeCard(protector.id, basic.uid); protector.roundFlags.jinbeGuard = true; event.amount = Math.max(0, event.amount - 1); progress(game, protector.id, "侠义");
+        game.discardCost(protector.id, basic.uid); protector.roundFlags.jinbeGuard = true; event.amount = Math.max(0, event.amount - 1); protector.stats.protected++; progress(game, protector.id, "侠义");
       }
       break;
     case "damageProtected":

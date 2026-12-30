@@ -149,8 +149,8 @@ test("介入推荐比较队友护盾与本人的承伤风险", () => {
   assert.equal(assistant.getBattleAdvice(game, actor.id).useCard, true);
 });
 
-test("0.5.1 重放现有 0.5.0 schema 2 命令和解放状态", () => {
-  assert.equal(APP_VERSION, "0.5.1");
+test("0.7.0 重放现有 0.5.0 schema 2 命令和解放状态", () => {
+  assert.equal(APP_VERSION, "0.7.0");
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   const game = new GameSession({ config: { modeId: "ranked2v2", humanCharacterId: "ichigo", fixedAnchorSeat: 0 }, seed: 114, storage });

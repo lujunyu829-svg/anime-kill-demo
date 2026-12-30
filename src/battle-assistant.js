@@ -183,8 +183,7 @@ export function getBattleAdvice(game, playerId) {
         score = target.hp <= 2 ? (target.own ? 125 : 96) : 51;
         reason = `${target.name}当前只有${target.hp}/${target.maxHp}点体力，恢复可提高存活机会。`;
       } else if (["attack", "adapt"].includes(card.id) && !target.own && relation !== "ally") {
-        const boosted = Boolean(player.turnFlags.nextAttackBonus || player.bleach?.eyepatch || player.sageResonance);
-        const damage = 1 + Number(boosted) - target.shield - Number(target.armorReady && player.equipment.weapon?.id !== "piercer");
+        const damage = previewStrike(game, player, game.player(targetId), card).loss;
         score = (damage >= target.hp ? 90 : damage > 0 ? 55 : 24) - target.handCount * 2 - (relation === "unknown" ? 24 : 0);
         reason = `${target.name}在攻击范围内，手牌${target.handCount}张${target.shield ? `，护盾${target.shield}点` : ""}${target.armorReady ? "，防具可用" : ""}。对方可能防御。${relation === "unknown" ? "该目标身份未公开。" : ""}`;
       } else if (card.id === "focus" || (card.id === "adapt" && target.own)) {
@@ -243,4 +242,47 @@ export function getBattleAdvice(game, playerId) {
   if (best) return best;
   if (!legalActions) return { kind: "end", label: "结束回合", reason: "当前没有可以主动使用的牌或技能。" };
   return null;
+}
+
+// An unopposed attack, before optional skills, cards, secret plots or redirection.
+export function previewStrike(game, source, target, card) {
+  const ordinary = card?.id === "attack";
+  if (!ordinary && card?.id !== "adapt") return null;
+  const f = source.turnFlags, id = target.id, hero = source.characterId;
+  const pressure = hero === "sanji" && f.supportCounter;
+  const pursuit = hero === "sasuke" && source.swapMarkedId === id;
+  const resonance = hero === "jiraiya" && source.sageResonance;
+  const berserk = ordinary && hero === "kenpachi" && source.bleach?.form;
+  const distant = game.distance(source.id, id) > game.attackRange(source.id);
+  const guards = 1 + (f.nextAttackRequiredGuard || 0) + [
+    pursuit, pressure, hero === "itachi" && source.plots.some(p => p.isFalse && p.targetId === id),
+    ordinary && f.landlordPress, berserk,
+    ordinary && source.bleach?.moon?.targetId === id && source.bleach.moon.press,
+    ordinary && hero === "tanjiro" && source.scentTargetId === id,
+    ordinary && hero === "akaza" && source.compassTargetId === id && !f.compassPressureUsed,
+    ordinary && hero === "inosuke" && source.rageTargetId === id,
+    ordinary && hero === "zenitsu" && source.breathReady && distant
+  ].filter(Boolean).length;
+  const damage = 1 + [f.nextAttackBonus, resonance, berserk, ordinary && source.bleach?.eyepatch,
+    hero === "shikamaru" && f.shadowNeckTarget === id,
+    hero === "gaara" && target.sandMarkedBy === source.id].filter(Boolean).length;
+  const piercing = source.equipment.weapon?.id === "piercer" || f.ignoreArmorTarget === id ||
+    f.nextAttackIgnoreArmor || resonance || pursuit || pressure || (hero === "sanji" && !source.equipment.weapon)
+    || (hero === "jinbe" && source.shield > 0) || (hero === "hinata" && source.scoutedTargetId === id)
+    || (ordinary && hero === "giyu" && source.breathReady && distant);
+  const armor = target.equipment.armor?.id;
+  const reduced = Number(!piercing && armor === "armor" && target.armorReady)
+    + Number(Boolean(target.stillWaterGuard))
+    + Number(target.characterId === "franky" && !armor && !target.roundFlags.frankySteel);
+  const afterArmor = Math.max(0, Math.min(armor === "limit_shield" ? 1 : damage, damage - reduced));
+  const absorbed = Math.min(target.shield, afterArmor);
+  const rejection = game.players.some(p => p.alive && p.bleach?.rejection?.targetId === id);
+  if (ordinary && target.deadCalm) return { guards: 0, damage, absorbed: 0, loss: 0, distance: game.distance(source.id, id), cancelled: true };
+  const loss = Math.max(0, afterArmor - absorbed - (rejection ? 2 : 0));
+  return { guards, damage, absorbed, loss, distance: game.distance(source.id, id) };
+}
+
+export function sortedHand(hand) {
+  const order = ["basic", "strategy", "equipment"];
+  return [...hand].sort((a,b) => order.indexOf(a.type) - order.indexOf(b.type) || a.id.localeCompare(b.id));
 }

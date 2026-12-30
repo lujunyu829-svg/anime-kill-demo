@@ -5,7 +5,7 @@ export { createRandomSeed, createSeededRandom } from "../../src/random.js";
 
 export const SAVE_KEY = "anime-kill.saved-match.v2";
 export const SAVE_SCHEMA_VERSION = 2;
-export const APP_VERSION = "0.5.1";
+export const APP_VERSION = "0.7.0";
 
 export function defaultSaveStorage() {
   try { return typeof localStorage === "undefined" ? null : localStorage; }
@@ -38,6 +38,7 @@ export function stateDigest(engine) {
     phase: engine.phase,
     currentPlayerId: engine.currentPlayerId,
     riftCollapseActive: Boolean(engine.riftCollapseActive),
+    ...(engine.raid ? { raid: { id: engine.raid.boss.id, difficulty: engine.raid.level.id, phase: engine.raid.phase, elapsed: engine.raid.elapsed, targets: engine.raid.targets, hits: engine.raid.hits } } : {}),
     pendingKind: pendingKind(engine),
     winner: engine.winner?.camp || null,
     deckCount: engine.deck.length,
@@ -64,6 +65,11 @@ export class GameSession {
   constructor({ config, seed = createRandomSeed(), storage = defaultSaveStorage(), commands = [], ui = {} } = {}) {
     if (!config?.modeId || !config?.humanCharacterId) throw new Error("缺少对局配置");
     this.config = { modeId: config.modeId, humanCharacterId: config.humanCharacterId, ...(config.fixedAnchorSeat === undefined ? {} : { fixedAnchorSeat: config.fixedAnchorSeat }) };
+    if (config.modeId === "raid") {
+      this.config.bossId = config.bossId ?? "rift_king";
+      this.config.difficulty = config.difficulty ?? "normal";
+    }
+    if (config.legacy05) this.config.legacy05 = true;
     if (config.modeId === "landlord1v2") this.config.landlord = cloneSerializable(config.landlord ?? null);
     this.seed = Number(seed) >>> 0 || 1;
     this.storage = storage;
@@ -108,6 +114,7 @@ export class GameSession {
     return {
       schemaVersion: SAVE_SCHEMA_VERSION,
       appVersion: APP_VERSION,
+      startedAt: this.engine.startedAt,
       savedAt: new Date().toISOString(),
       format: "deterministic-command-journal",
       config: this.config,
@@ -147,7 +154,7 @@ export function inspectSavedMatch(storage = defaultSaveStorage()) {
     const save = JSON.parse(raw);
     if (save.schemaVersion !== SAVE_SCHEMA_VERSION) throw new Error("存档版本与当前应用不兼容");
     if (save.appVersion === "0.3.0") throw new Error("v0.3.0 的牌堆规则与当前版本不兼容。你可以选择放弃存档，再开始新对局。");
-    if (![APP_VERSION, "0.5.0"].includes(save.appVersion)) throw new Error("存档版本与当前应用不兼容");
+    if (![APP_VERSION, "0.6.0", "0.5.1", "0.5.0"].includes(save.appVersion)) throw new Error("存档版本与当前应用不兼容");
     if (!save.config?.modeId || !save.config?.humanCharacterId || !Number.isFinite(save.seed) || !Array.isArray(save.commands)) throw new Error("存档内容不完整");
     if (save.config.modeId === "landlord1v2" && !isLandlordSetup(save.config.landlord, save.config.humanCharacterId)) throw new Error("斗地主存档缺少有效的叫分结果");
     return { exists: true, valid: true, save };
@@ -160,7 +167,9 @@ export function restoreSavedMatch(storage = defaultSaveStorage()) {
   const inspected = inspectSavedMatch(storage);
   if (!inspected.valid) throw new Error(inspected.reason || "没有可以继续的对局");
   const { save } = inspected;
-  const session = new GameSession({ config: save.config, seed: save.seed, storage, commands: save.commands, ui: save.ui });
+  const config = { ...save.config, legacy05: save.config.legacy05 || save.appVersion.startsWith("0.5.") };
+  const session = new GameSession({ config, seed: save.seed, storage, commands: save.commands, ui: save.ui });
+  if (Number.isFinite(save.startedAt)) session.engine.startedAt = save.startedAt;
   if (save.stateDigest && JSON.stringify(save.stateDigest) !== JSON.stringify(stateDigest(session.engine))) throw new Error("存档校验失败，操作记录与状态不一致");
   return { session, save };
 }

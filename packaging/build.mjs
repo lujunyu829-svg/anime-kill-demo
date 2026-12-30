@@ -50,7 +50,7 @@ await build({
   bundle: true,
   format: "iife",
   platform: "browser",
-  target: ["chrome120"],
+  target: ["chrome120", "safari17"],
   outfile: path.join(webDir, "dist", "app.bundle.js"),
   nodePaths: [path.join(packagingDir, "node_modules")],
   banner: { js: "/* Generated packaged bundle. Edit src/ and packaging/runtime/, then rebuild. */" },

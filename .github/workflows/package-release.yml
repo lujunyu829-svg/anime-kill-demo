@@ -1,4 +1,4 @@
-name: Package desktop and Android apps
+name: Package Web, Windows, Android and iOS
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  PACKAGE_VERSION: 0.5.1
+  PACKAGE_VERSION: 0.7.0
   NPM_CONFIG_REPLACE_REGISTRY_HOST: always
   ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
 
@@ -105,12 +105,61 @@ jobs:
           name: anime-kill-android
           path: packaging/release/android/*
 
+  ios:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packaging/package-lock.json
+      - run: npm ci --prefix packaging
+      - run: npm run ios:prepare
+      - name: Build device and simulator apps
+        working-directory: packaging/ios/App
+        run: |
+          set -euo pipefail
+          for sdk in iphoneos iphonesimulator; do
+            if [[ "$sdk" == iphoneos ]]; then
+              destination="generic/platform=iOS"
+              signing=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+            else
+              destination="generic/platform=iOS Simulator"
+              signing=(CODE_SIGN_IDENTITY=-)
+            fi
+            xcodebuild -quiet -project App.xcodeproj -scheme App -configuration Release \
+              -sdk "$sdk" -destination "$destination" -derivedDataPath "$RUNNER_TEMP/Derived" \
+              "${signing[@]}" build
+            app="$RUNNER_TEMP/Derived/Build/Products/Release-$sdk/App.app"
+            test -x "$app/App"
+            test -f "$app/public/assets/portraits/rift_king.webp"
+            grep -q 'eclipse_moth' "$app/public/dist/app.bundle.js"
+            test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$PACKAGE_VERSION"
+            test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.lujunyu.animekill
+          done
+      - name: Package unsigned IPA and simulator
+        run: |
+          set -eu
+          mkdir -p Payload release
+          products="$RUNNER_TEMP/Derived/Build/Products"
+          ditto "$products/Release-iphoneos/App.app" Payload/App.app
+          zip -qry "release/AnimeKill-v${PACKAGE_VERSION}-iOS-Unsigned.ipa" Payload
+          ditto -c -k --keepParent "$products/Release-iphonesimulator/App.app" "release/AnimeKill-v${PACKAGE_VERSION}-iOS-Simulator.zip"
+          cd release
+          shasum -a 256 *.ipa *.zip > SHA256SUMS-ios.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anime-kill-ios
+          path: release/*
+
   release:
     if: >-
       startsWith(github.ref, 'refs/tags/') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_release) ||
       (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: '))
-    needs: [windows, android]
+    needs: [windows, android, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
